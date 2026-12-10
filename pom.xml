@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 
 	<groupId>org.rodoco.jedit</groupId>
@@ -12,8 +12,52 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<maven.compiler.source>17</maven.compiler.source>
 		<maven.compiler.target>17</maven.compiler.target>
-		<jedit.jars.dir>C:\Users\rodoc\AppData\Roaming\jEdit\jars</jedit.jars.dir>
+		<!-- Valeur de repli -->
+		<jedit.jars.dir>${user.home}/Library/jEdit/jars</jedit.jars.dir>
 	</properties>
+
+
+	<profiles>
+		<profile>
+			<id>windows</id>
+			<activation>
+				<os>
+					<family>windows</family>
+				</os>
+			</activation>
+			<properties>
+				<jedit.jars.dir>${env.APPDATA}\jEdit\jars</jedit.jars.dir>
+			</properties>
+		</profile>
+
+		<profile>
+			<id>unix</id>
+			<activation>
+				<os>
+					<family>unix</family>
+				</os>
+				<file>
+					<missing>/System/Library/CoreServices/SystemVersion.plist</missing>
+				</file>
+			</activation>
+			<properties>
+				<jedit.jars.dir>${user.home}/.jedit/jars</jedit.jars.dir>
+			</properties>
+		</profile>
+
+		<profile>
+			<id>mac</id>
+			<activation>
+				<os>
+					<family>mac</family>
+				</os>
+			</activation>
+			<properties>
+				<jedit.jars.dir>${user.home}/Library/jEdit/jars</jedit.jars.dir>
+			</properties>
+		</profile>
+	</profiles>
+
 
 	<modules>
 		<module>jedit-core</module>
