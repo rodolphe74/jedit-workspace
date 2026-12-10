@@ -1,0 +1,22 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<groupId>org.rodoco.jedit</groupId>
+	<artifactId>jedit-parent</artifactId>
+	<version>5.7.0-SNAPSHOT</version>
+	<packaging>pom</packaging>
+
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<maven.compiler.source>17</maven.compiler.source>
+		<maven.compiler.target>17</maven.compiler.target>
+		<jedit.jars.dir>C:\Users\rodoc\AppData\Roaming\jEdit\jars</jedit.jars.dir>
+	</properties>
+
+	<modules>
+		<module>jedit-core</module>
+		<module>jedit-plugins</module>
+	</modules>
+</project>

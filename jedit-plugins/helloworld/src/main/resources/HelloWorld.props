@@ -1,0 +1,7 @@
+plugin.org.rodoco.jedit.plugins.helloworld.HelloWorldPlugin.name=Hello World
+plugin.org.rodoco.jedit.plugins.helloworld.HelloWorldPlugin.author=Rodolphe
+plugin.org.rodoco.jedit.plugins.helloworld.HelloWorldPlugin.version=0.1.0
+plugin.org.rodoco.jedit.plugins.helloworld.HelloWorldPlugin.description=Inserts HelloWorld into the current buffer.
+plugin.org.rodoco.jedit.plugins.helloworld.HelloWorldPlugin.menu=helloworld.insert
+
+helloworld.insert.label=Insert HelloWorld
