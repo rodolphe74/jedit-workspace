@@ -237,11 +237,15 @@ public class jEdit
 		settingsDirectory = MiscUtilities.constructPath(
 				System.getProperty("user.home"), ".jedit");
 		// On mac, different rules (should) apply
-		if(OperatingSystem.isMacOS())
-			settingsDirectory = MiscUtilities.constructPath(
-				System.getProperty("user.home"), "Library/jEdit" );
-		else if (OperatingSystem.isWindows())
-		{
+		if (OperatingSystem.isMacOS()) {
+			settingsDirectory = MiscUtilities.constructPath(System.getProperty("user.home"), "Library/jEdit");
+
+			// RCO
+			System.setProperty("apple.laf.useScreenMenuBar", "true");
+			System.setProperty("apple.awt.application.name", "jEdit");
+			System.setProperty("apple.eawt.quitStrategy", "CLOSE_ALL_WINDOWS");
+
+		} else if (OperatingSystem.isWindows())		{
 			String appData = systemManager.getenv("APPDATA");
 			if (appData != null)
 				settingsDirectory = MiscUtilities.constructPath(
