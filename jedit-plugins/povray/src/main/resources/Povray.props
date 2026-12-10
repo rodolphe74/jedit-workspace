@@ -1,0 +1,21 @@
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.activate=defer
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.name=POV-Ray
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.author=Rodolphe
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.version=0.1.0
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.description=Lance un rendu POV-Ray sur le fichier courant.
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
+
+povray-render.label=Rendu POV-Ray
+
+# options
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
+options.povray.label=POV-Ray
+options.povray.code=new org.rodoco.jedit.plugins.povray.PovrayOptionPane();
+options.povray.binary.label=Binaire povray :
+options.povray.args.label=Param\u00e8tres :
+options.povray.includes.label=Chemins includes (;) :
+options.povray.includes.tooltip=R\u00e9pertoires d'inclusion POV-Ray s\u00e9par\u00e9s par un point-virgule (;)
+options.povray.browse.label=Parcourir...
+options.povray.add-dir.label=Ajouter...
+options.povray.add-dir.tooltip=Ajouter un dossier d'inclusion s\u00e9par\u00e9 par ';'

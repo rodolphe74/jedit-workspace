@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DTD standard jEdit pour les fichiers actions.xml -->
+<!ELEMENT ACTIONS (ACTION*)>
+<!ELEMENT ACTION (CODE, IS_SELECTED?)>
+<!ATTLIST ACTION NAME CDATA #REQUIRED>
+<!ELEMENT CODE (#PCDATA)>
+<!ELEMENT IS_SELECTED (#PCDATA)>
