@@ -14,8 +14,8 @@
 		<maven.compiler.target>17</maven.compiler.target>
 		<!-- Valeur de repli -->
 		<jedit.jars.dir>${user.home}/Library/jEdit/jars</jedit.jars.dir>
+		<existing.plugins.dir>${project.basedir}/existing-plugins</existing.plugins.dir>
 	</properties>
-
 
 	<profiles>
 		<profile>
@@ -58,9 +58,40 @@
 		</profile>
 	</profiles>
 
-
 	<modules>
 		<module>jedit-core</module>
 		<module>jedit-plugins</module>
 	</modules>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-resources-plugin</artifactId>
+				<version>3.5.0</version>
+				<executions>
+					<execution>
+						<id>copy-existing-plugins</id>
+						<phase>package</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<inherited>false</inherited>
+						<configuration>
+							<outputDirectory>${jedit.jars.dir}</outputDirectory>
+							<overwrite>true</overwrite>
+							<resources>
+								<resource>
+									<directory>${existing.plugins.dir}</directory>
+									<includes>
+										<include>*.jar</include>
+									</includes>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
 </project>
