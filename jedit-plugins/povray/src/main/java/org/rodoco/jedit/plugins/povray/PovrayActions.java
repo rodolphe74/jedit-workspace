@@ -8,6 +8,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.gjt.sp.jedit.Buffer;
 import org.gjt.sp.jedit.View;
+import org.gjt.sp.jedit.gui.DockableWindowManager;
 import org.gjt.sp.util.Log;
 
 public final class PovrayActions {
@@ -40,6 +41,11 @@ public final class PovrayActions {
 					"Fichier scène introuvable : " + sceneFile,
 					"POV-Ray", JOptionPane.ERROR_MESSAGE);
 			return;
+		}
+
+		DockableWindowManager dwm = view.getDockableWindowManager();
+		if (dwm != null) {
+			dwm.showDockableWindow("log-viewer");
 		}
 
 		Charset charset = resolveCharset(buffer.getStringProperty("encoding"));
