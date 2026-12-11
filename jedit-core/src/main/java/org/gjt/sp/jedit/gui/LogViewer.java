@@ -558,31 +558,36 @@ public class LogViewer extends JPanel implements DefaultFocusComponent
 					// RCO
 					Color fallbackFg = list.getForeground() != null ? list.getForeground() : Color.GRAY;
 					addComponent(debug,
-							debugColor = new ColorWellButton(
-							jEdit.getColorProperty("log-viewer.message.debug.color",
-								getThemeDefaultColor("debug", fallbackFg))),
+							debugColor = new ColorWellButton(jEdit.getColorProperty("log-viewer.message.debug.color",
+									getThemeDefaultColor("debug", fallbackFg))),
 							GridBagConstraints.REMAINDER);
-						addComponent(message,
-							messageColor = new ColorWellButton(
-							jEdit.getColorProperty("log-viewer.message.message.color",
-								getThemeDefaultColor("message", fallbackFg))),
+					addComponent(message,
+							messageColor = new ColorWellButton(jEdit.getColorProperty(
+									"log-viewer.message.message.color", getThemeDefaultColor("message", fallbackFg))),
 							GridBagConstraints.REMAINDER);
-						addComponent(notice,
-							noticeColor = new ColorWellButton(
-							jEdit.getColorProperty("log-viewer.message.notice.color",
-								getThemeDefaultColor("notice", fallbackFg))),
+					addComponent(notice,
+							noticeColor = new ColorWellButton(jEdit.getColorProperty("log-viewer.message.notice.color",
+									getThemeDefaultColor("notice", fallbackFg))),
 							GridBagConstraints.REMAINDER);
-						addComponent(warning,
-							warningColor = new ColorWellButton(
-							jEdit.getColorProperty("log-viewer.message.warning.color",
-								getThemeDefaultColor("warning", fallbackFg))),
+					addComponent(warning,
+							warningColor = new ColorWellButton(jEdit.getColorProperty(
+									"log-viewer.message.warning.color", getThemeDefaultColor("warning", fallbackFg))),
 							GridBagConstraints.REMAINDER);
-						addComponent(error,
-							errorColor = new ColorWellButton(
-							jEdit.getColorProperty("log-viewer.message.error.color",
-								getThemeDefaultColor("error", fallbackFg))),
+					addComponent(error,
+							errorColor = new ColorWellButton(jEdit.getColorProperty("log-viewer.message.error.color",
+									getThemeDefaultColor("error", fallbackFg))),
 							GridBagConstraints.REMAINDER);
-					
+
+					// RCO
+					JButton revertToThemesButton = new JButton("Revert to themes");
+					revertToThemesButton.addActionListener(ae -> {
+						debugColor.setSelectedColor(getThemeDefaultColor("debug", fallbackFg));
+						messageColor.setSelectedColor(getThemeDefaultColor("message", fallbackFg));
+						noticeColor.setSelectedColor(getThemeDefaultColor("notice", fallbackFg));
+						warningColor.setSelectedColor(getThemeDefaultColor("warning", fallbackFg));
+						errorColor.setSelectedColor(getThemeDefaultColor("error", fallbackFg));
+					});
+					addComponent(revertToThemesButton, GridBagConstraints.REMAINDER);
 
 					addComponent(Box.createVerticalStrut(11));
 					beep = new JCheckBox(jEdit.getProperty("debug.beepOnOutput.label"),
@@ -652,6 +657,10 @@ public class LogViewer extends JPanel implements DefaultFocusComponent
 					// but to avoid extra log entries, we workaround it by direct Log access
 					Log.setBeepOnOutput(beep.isSelected());
 					// jEdit.propertiesChanged();
+					
+					// RCO — applique immédiatement les nouvelles couleurs sur le LogViewer courant
+					LogViewer.this.propertiesChanged();
+					list.repaint();
 				}
 			};
 			setContentPane(pane);
