@@ -31,8 +31,10 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.TextEvent;
 import java.awt.event.TextListener;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
+import java.util.Map;
 import java.util.Set;
 
 import javax.swing.BorderFactory;
@@ -67,6 +69,7 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 
 	LinkedList<OptionPane> panes;
 	Set<OptionPane> shownPanes;
+	Map<OptionPane, OptionGroup> optionGroups = new HashMap<OptionPane, OptionGroup>();
 
 	private JButton ok;
 
@@ -172,22 +175,25 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 	public void addOptionGroup(OptionGroup group)
 	{
 		OptionGroupPane pane = new OptionGroupPane(group);
+		// RCO
+		optionGroups.put(pane, group);
 		pane.addTextListener(new TitleChanger());
 		addOptionPane(pane);
 	} // }}}
 
-	// {{{ ok() 
-	public void ok()
-	{
+	// {{{ ok()
+	public void ok() {
 		ok(true);
 	}
 
-	public void ok(boolean dispose)
-	{
+	public void ok(boolean dispose) {
 		GUIUtilities.saveGeometry(this, getName());
 
-		for (OptionPane op : panes)
-		{
+		// RCO : mémoriser les OptionPane déjà instanciés avant application des
+		// changements
+		Set<OptionPane> existingPanes = new HashSet<OptionPane>(panes);
+
+		for (OptionPane op : panes) {
 			if (shownPanes.contains(op))
 				op.save();
 		}
@@ -197,14 +203,121 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 
 		// Save settings to disk
 		jEdit.saveSettings();
-		
-		// RCO
+
 		getRootPane().revalidate();
 		SwingUtilities.updateComponentTreeUI(getRootPane());
+		
+		// RCO : forcer les OptionPane déjà instanciés à adopter le nouveau thème
+		for (OptionPane op : existingPanes) {
+			if (op instanceof java.awt.Component) {
+				java.awt.Component comp = (java.awt.Component) op;
+				op.init();
+//				resetComponentThemeColors(comp);
+				SwingUtilities.updateComponentTreeUI(comp);
+				comp.invalidate();
+				comp.validate();
+				comp.repaint();
+			}
+		}
+		
+		rebuildExistingPanes();
+
+		if (getRootPane() != null) {
+			getRootPane().revalidate();
+			getRootPane().repaint();
+		}
 
 		// get rid of this dialog if necessary
 		if (dispose)
 			dispose();
+	} // }}}
+	
+	
+	
+	// {{{ rebuildExistingPanes()
+	// RCO
+	private void rebuildExistingPanes() {
+		int selectedIdx = tabs.getSelectedIndex();
+
+		for (int i = 0; i < panes.size(); i++) {
+			OptionPane oldPane = panes.get(i);
+			if (!(oldPane instanceof java.awt.Component))
+				continue;
+
+			java.awt.Component oldComp = (java.awt.Component) oldPane;
+			int tabIdx = tabs.indexOfComponent(oldComp);
+			if (tabIdx < 0)
+				continue;
+
+			boolean wasShown = shownPanes.contains(oldPane);
+			String title = tabs.getTitleAt(tabIdx);
+
+			try {
+				OptionPane newPane;
+				if (optionGroups.containsKey(oldPane)) {
+					OptionGroup group = optionGroups.get(oldPane);
+					newPane = oldPane.getClass().getDeclaredConstructor(OptionGroup.class).newInstance(group);
+					optionGroups.remove(oldPane);
+					if (newPane instanceof OptionGroupPane) {
+						optionGroups.put(newPane, group);
+						((OptionGroupPane) newPane).addTextListener(new TitleChanger());
+					}
+				} else {
+					newPane = oldPane.getClass().getDeclaredConstructor().newInstance();
+				}
+
+				newPane.init();
+
+				panes.set(i, newPane);
+				shownPanes.remove(oldPane);
+				if (wasShown)
+					shownPanes.add(newPane);
+
+				if (newPane instanceof java.awt.Component) {
+					tabs.setComponentAt(tabIdx, (java.awt.Component) newPane);
+					tabs.setTitleAt(tabIdx, title);
+				}
+			} catch (Exception ex) {
+				oldPane.init();
+				SwingUtilities.updateComponentTreeUI(oldComp);
+				oldComp.revalidate();
+				oldComp.repaint();
+			}
+		}
+
+		if (selectedIdx >= 0 && selectedIdx < tabs.getTabCount())
+			tabs.setSelectedIndex(selectedIdx);
+	} // }}}
+
+	// {{{ resetComponentThemeColors()
+	// RCO
+	private void resetComponentThemeColors(java.awt.Component comp) {
+		if (comp == null)
+			return;
+
+		if (comp instanceof javax.swing.JComponent) {
+			javax.swing.JComponent jcomp = (javax.swing.JComponent) comp;
+			// Efface les couleurs/polices fixées manuellement pour laisser l'UI et le thème
+			// reprendre la main
+			if (jcomp.getClientProperty("rco.preserveColor") == null) {
+				jcomp.setBackground(null);
+				jcomp.setForeground(null);
+			}
+		}
+
+		if (comp instanceof javax.swing.JTable) {
+			javax.swing.JTable table = (javax.swing.JTable) comp;
+			javax.swing.table.TableModel model = table.getModel();
+			if (model instanceof javax.swing.table.AbstractTableModel) {
+				((javax.swing.table.AbstractTableModel) model).fireTableDataChanged();
+			}
+		}
+
+		if (comp instanceof java.awt.Container) {
+			for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+				resetComponentThemeColors(child);
+			}
+		}
 	} // }}}
 
 	// {{{ cancel()

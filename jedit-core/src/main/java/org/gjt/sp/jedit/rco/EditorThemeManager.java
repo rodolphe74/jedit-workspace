@@ -30,9 +30,10 @@ import org.gjt.sp.util.Log;
 
 public final class EditorThemeManager {
 	public static final String DEFAULT_THEMES_DIR = "/themes";
+	public static final String USER_OVERRIDE_SUFFIX = ".userOverride";
 
 	private static EditorTheme currentTheme = EditorTheme.createSampleDark("Monospaced", 13);
-	
+
 	public static final String THEME_PROPERTY = "options.theme.selected";
 	public static final String DEFAULT_THEME_PATH = "/themes/gruvbox-dark.properties";
 
@@ -188,22 +189,68 @@ public final class EditorThemeManager {
 	}
 
 	public static void applyTheme(EditorTheme theme) {
+		applyTheme(theme, false);
+	}
+
+	public static void applyTheme(EditorTheme theme, boolean clearUserOverrides) {
+		if (clearUserOverrides) {
+			clearAllStyleOverrides();
+		}
 		currentTheme = theme;
-		syncToJEditProperties(theme);
+		if (theme != null) {
+			syncToJEditProperties(theme);
+		}
+	}
+
+	public static boolean hasUserOverride(String propertyName) {
+		return jEdit.getBooleanProperty(propertyName + USER_OVERRIDE_SUFFIX, false);
+	}
+
+	public static void setUserOverride(String propertyName, boolean overridden) {
+		if (overridden) {
+			jEdit.setBooleanProperty(propertyName + USER_OVERRIDE_SUFFIX, true);
+		} else {
+			jEdit.unsetProperty(propertyName + USER_OVERRIDE_SUFFIX);
+		}
+	}
+
+	public static void clearAllStyleOverrides() {
+		for (int i = 1; i < Token.ID_COUNT; i++) {
+			String propName = tokenIdToProperty((byte) i);
+			if (propName != null) {
+				jEdit.unsetProperty(propName + USER_OVERRIDE_SUFFIX);
+			}
+		}
+		String[] foldProps = {
+			"view.style.foldLine.0",
+			"view.style.foldLine.1",
+			"view.style.foldLine.2",
+			"view.style.foldLine.3"
+		};
+		for (String prop : foldProps) {
+			jEdit.unsetProperty(prop + USER_OVERRIDE_SUFFIX);
+		}
+	}
+
+	private static void setTemporaryIfNotOverridden(String propName, String value) {
+		if (value == null || hasUserOverride(propName)) {
+			return;
+		}
+		jEdit.setTemporaryProperty(propName, value);
 	}
 
 	private static void syncToJEditProperties(EditorTheme theme) {
-		jEdit.setTemporaryProperty("view.bgColor", toHex(theme.getBackground()));
-		jEdit.setTemporaryProperty("view.fgColor", toHex(theme.getForeground()));
-		jEdit.setTemporaryProperty("view.caretColor", toHex(theme.getCaretColor()));
-		jEdit.setTemporaryProperty("view.selectionColor", toHex(theme.getSelectionBackground()));
-		jEdit.setTemporaryProperty("view.lineHighlightColor", toHex(theme.getLineHighlightColor()));
-		jEdit.setTemporaryProperty("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
-		jEdit.setTemporaryProperty("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
+		setTemporaryIfNotOverridden("view.bgColor", toHex(theme.getBackground()));
+		setTemporaryIfNotOverridden("view.fgColor", toHex(theme.getForeground()));
+		setTemporaryIfNotOverridden("view.caretColor", toHex(theme.getCaretColor()));
+		setTemporaryIfNotOverridden("view.selectionColor", toHex(theme.getSelectionBackground()));
+		setTemporaryIfNotOverridden("view.lineHighlightColor", toHex(theme.getLineHighlightColor()));
+		setTemporaryIfNotOverridden("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
+		setTemporaryIfNotOverridden("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
 
 		for (Map.Entry<Byte, SyntaxStyle> entry : theme.getTokenStyles().entrySet()) {
 			String propName = tokenIdToProperty(entry.getKey());
-			if (propName != null && entry.getValue() != null) {
+			if (propName != null && entry.getValue() != null && !hasUserOverride(propName)) {
 				SyntaxStyle s = entry.getValue();
 				StringBuilder spec = new StringBuilder("color:").append(toHex(s.getForegroundColor()));
 				if (s.getBackgroundColor() != null) {
@@ -218,13 +265,13 @@ public final class EditorThemeManager {
 				jEdit.setTemporaryProperty(propName, spec.toString());
 			}
 		}
-		
+
 		Color highlight = resolveStatusHighlight(theme);
 		if (highlight != null) {
-			jEdit.setTemporaryProperty("view.status.highlight", toHex(highlight));
+			setTemporaryIfNotOverridden("view.status.highlight", toHex(highlight));
 		}
 	}
-	
+
 	private static Color resolveStatusHighlight(EditorTheme theme) {
 		if (theme.getLineHighlightColor() != null) {
 			return theme.getLineHighlightColor();
@@ -284,6 +331,9 @@ public final class EditorThemeManager {
 	}
 
 	private static String toHex(Color c) {
+		if (c == null) {
+			return null;
+		}
 		return String.format("#%06x", c.getRGB() & 0xFFFFFF);
 	}
 

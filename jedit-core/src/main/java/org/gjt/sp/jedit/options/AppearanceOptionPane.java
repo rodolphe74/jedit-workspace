@@ -506,7 +506,7 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 
 				EditorTheme theme = EditorThemeManager.loadThemeFromClasspath(
 					resourcePath, fontFamily, fontSize);
-				EditorThemeManager.applyTheme(theme);
+				EditorThemeManager.applyTheme(theme, true);
 			}
 		}
 	} //}}}
