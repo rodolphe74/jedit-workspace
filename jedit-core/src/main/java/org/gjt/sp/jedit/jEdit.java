@@ -26,6 +26,7 @@ import static java.lang.Integer.parseInt;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.DefaultKeyboardFocusManager;
+import java.awt.Desktop;
 import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.Frame;
@@ -34,6 +35,10 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Taskbar;
 import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.desktop.AppReopenedEvent;
+import java.awt.desktop.AppReopenedListener;
+import java.awt.desktop.SystemSleepEvent;
+import java.awt.desktop.SystemSleepListener;
 import java.awt.event.KeyEvent;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -255,6 +260,9 @@ public class jEdit
 		// are closed
 		background = OperatingSystem.isMacOS();
 
+		// RCO
+//		installSleepWakeListener();
+		
 		//{{{ Parse command line
 		boolean endOpts = false;
 		int level = Log.WARNING;
@@ -546,6 +554,9 @@ public class jEdit
 		GUIUtilities.advanceSplashProgress("init GUI");
 		GUIUtilities.init();
 
+		// RCO
+		installSleepWakeListener();
+		
 		bufferSetManager = new BufferSetManager();
 		//}}}
 
@@ -706,16 +717,45 @@ public class jEdit
 		// which can be provided by a plugin, so this must be called only after
 		// the plugins are loaded.
 		DockingLayoutManager.init();
-
-		// Open files, create the view and hide the splash screen.
-		SyntaxUtilities.propertyManager = jEdit.propertyManager;
-		finishStartup(gui,restore,newPlainView,userDir,args);
 		
 		
 		// RCO
 		EditorTheme theme = EditorThemeManager.getCurrentTheme();
 		EditorThemeManager.applyTheme(theme);
 		applyAppIcon();
+		if (OperatingSystem.isMacOS() && Desktop.isDesktopSupported()) {
+			Desktop.getDesktop().addAppEventListener(new AppReopenedListener() {
+				@Override
+				public void appReopened(AppReopenedEvent e) {
+					SwingUtilities.invokeLater(() -> {
+						if (getViewCount() == 0) {
+							View view = PerspectiveManager.loadPerspective(jEdit.getBooleanProperty("restore"));
+							if (view == null) {
+								view = newView(null, null);
+							}
+							view.setVisible(true);
+							view.toFront();
+						} else {
+							View view = getActiveView();
+							if (view == null)
+								view = getFirstView();
+							if (view != null) {
+								view.setVisible(true);
+								view.toFront();
+							}
+						}
+					});
+				}
+			});
+		}
+		
+
+		// Open files, create the view and hide the splash screen.
+		SyntaxUtilities.propertyManager = jEdit.propertyManager;
+		finishStartup(gui,restore,newPlainView,userDir,args);
+		
+		
+
 		
 		logTime("main done");
 	} //}}}
@@ -3128,6 +3168,9 @@ public class jEdit
 			// Close activity log stream
 			Log.closeStream();
 
+			// RCO
+			uninstallSleepWakeListener();
+			
 			// Byebye...
 			System.exit(0);
 		}
@@ -4110,29 +4153,6 @@ public class jEdit
 
 			defaults.put("Tree.rowHeight", 0);
 			
-//			JFrame.setDefaultLookAndFeelDecorated(
-//				getBooleanProperty("decorate.frames"));
-//			JDialog.setDefaultLookAndFeelDecorated(
-//				getBooleanProperty("decorate.dialogs"));
-
-//			if (isStartupDone())
-//			{
-//				int iWindow = 0;
-//				for (Window window : Window.getWindows())
-//				{
-//					try
-//					{
-//						SwingUtilities.updateComponentTreeUI(window);
-//					}
-//					catch (Exception e)
-//					{
-//						Log.log(Log.ERROR, jEdit.class,
-//							"Window " + iWindow + ": " + window, e);
-//						break;
-//					}
-//					iWindow++;
-//				}
-//			}
 		} //}}}
 	
 	
@@ -4763,6 +4783,47 @@ loop:
 		for (Window window : Window.getWindows())
 		{
 			window.setIconImages(icons);
+		}
+	}
+	
+	
+	// RCO
+	private static SystemSleepListener sleepListener;
+	
+	private static void installSleepWakeListener() {
+		if (sleepListener != null || !Desktop.isDesktopSupported()) {
+			return;
+		}
+		sleepListener = new SystemSleepListener() {
+			@Override
+			public void systemAboutToSleep(SystemSleepEvent e) {
+				Log.log(Log.MESSAGE, jEdit.class, e);
+			}
+
+			@Override
+			public void systemAwoke(SystemSleepEvent e) {
+				Log.log(Log.MESSAGE, jEdit.class, e);
+				SwingUtilities.invokeLater(() -> {
+					viewManager.forEach(view -> {
+						view.revalidate();
+						view.repaint();
+					});
+					for (Window window : Window.getWindows()) {
+						if (window.isDisplayable()) {
+							window.revalidate();
+							window.repaint();
+						}
+					}
+				});
+			}
+		};
+		Desktop.getDesktop().addAppEventListener(sleepListener);
+	}
+
+	private static void uninstallSleepWakeListener() {
+		if (sleepListener != null && Desktop.isDesktopSupported()) {
+			Desktop.getDesktop().removeAppEventListener(sleepListener);
+			sleepListener = null;
 		}
 	}
 }

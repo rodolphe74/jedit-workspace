@@ -190,7 +190,6 @@ public final class EditorThemeManager {
 	public static void applyTheme(EditorTheme theme) {
 		currentTheme = theme;
 		syncToJEditProperties(theme);
-		jEdit.propertiesChanged();
 	}
 
 	private static void syncToJEditProperties(EditorTheme theme) {
