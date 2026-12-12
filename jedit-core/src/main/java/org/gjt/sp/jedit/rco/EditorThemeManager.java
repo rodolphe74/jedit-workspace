@@ -206,6 +206,56 @@ public final class EditorThemeManager {
 		}
 	}
 
+	// RCO : écrit directement les propriétés lues par SyntaxHiliteOptionPane /
+	// jEdit
+	public static void writeThemePropertiesDirectly(EditorTheme theme, boolean clearUserOverrides) {
+		if (theme == null)
+			return;
+
+		if (clearUserOverrides) {
+			clearAllStyleOverrides();
+		}
+
+		setDirectProperty("view.bgColor", toHex(theme.getBackground()));
+		setDirectProperty("view.fgColor", toHex(theme.getForeground()));
+		setDirectProperty("view.caretColor", toHex(theme.getCaretColor()));
+		setDirectProperty("view.selectionColor", toHex(theme.getSelectionBackground()));
+		setDirectProperty("view.lineHighlightColor", toHex(theme.getLineHighlightColor()));
+		setDirectProperty("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
+		setDirectProperty("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
+
+		for (Map.Entry<Byte, SyntaxStyle> entry : theme.getTokenStyles()
+			.entrySet()) {
+			byte key = entry.getKey();
+			SyntaxStyle style = entry.getValue();
+			if (style == null)
+				continue;
+
+			String propName = foldKeyToProperty(key);
+			System.err.println(propName);
+			if (propName == null) {
+				propName = tokenIdToProperty(key);
+			}
+			if (propName != null && !hasUserOverride(propName)) {
+				String spec = formatStyleSpec(style);
+				if (spec != null && !spec.isEmpty()) {
+					jEdit.setProperty(propName, spec);
+				}
+			}
+		}
+
+		Color highlight = resolveStatusHighlight(theme);
+		if (highlight != null) {
+			setDirectProperty("view.status.highlight", toHex(highlight));
+		}
+	}
+
+	private static void setDirectProperty(String propName, String value) {
+		if (value == null || hasUserOverride(propName))
+			return;
+		jEdit.setProperty(propName, value);
+	}
+
 	public static boolean hasUserOverride(String propertyName) {
 		return jEdit.getBooleanProperty(propertyName + USER_OVERRIDE_SUFFIX, false);
 	}
@@ -230,21 +280,14 @@ public final class EditorThemeManager {
 		}
 	}
 
-	private static void setTemporaryIfNotOverridden(String propName, String value) {
-		if (value == null || hasUserOverride(propName)) {
-			return;
-		}
-		jEdit.setTemporaryProperty(propName, value);
-	}
-
 	private static void syncToJEditProperties(EditorTheme theme) {
-		setTemporaryIfNotOverridden("view.bgColor", toHex(theme.getBackground()));
-		setTemporaryIfNotOverridden("view.fgColor", toHex(theme.getForeground()));
-		setTemporaryIfNotOverridden("view.caretColor", toHex(theme.getCaretColor()));
-		setTemporaryIfNotOverridden("view.selectionColor", toHex(theme.getSelectionBackground()));
-		setTemporaryIfNotOverridden("view.lineHighlightColor", toHex(theme.getLineHighlightColor()));
-		setTemporaryIfNotOverridden("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
-		setTemporaryIfNotOverridden("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
+		setPropertyIfNotOverridden("view.bgColor", toHex(theme.getBackground()));
+		setPropertyIfNotOverridden("view.fgColor", toHex(theme.getForeground()));
+		setPropertyIfNotOverridden("view.caretColor", toHex(theme.getCaretColor()));
+		setPropertyIfNotOverridden("view.selectionColor", toHex(theme.getSelectionBackground()));
+		setPropertyIfNotOverridden("view.lineHighlightColor", toHex(theme.getLineHighlightColor()));
+		setPropertyIfNotOverridden("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
+		setPropertyIfNotOverridden("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
 
 		for (Map.Entry<Byte, SyntaxStyle> entry : theme.getTokenStyles()
 			.entrySet()) {
@@ -260,15 +303,22 @@ public final class EditorThemeManager {
 			if (propName != null && !hasUserOverride(propName)) {
 				String spec = formatStyleSpec(style);
 				if (spec != null && !spec.isEmpty()) {
-					jEdit.setTemporaryProperty(propName, spec);
+					jEdit.setProperty(propName, spec);
 				}
 			}
 		}
 
 		Color highlight = resolveStatusHighlight(theme);
 		if (highlight != null) {
-			setTemporaryIfNotOverridden("view.status.highlight", toHex(highlight));
+			setPropertyIfNotOverridden("view.status.highlight", toHex(highlight));
 		}
+	}
+
+	private static void setPropertyIfNotOverridden(String propName, String value) {
+		if (value == null || hasUserOverride(propName)) {
+			return;
+		}
+		jEdit.setProperty(propName, value);
 	}
 
 	private static String formatStyleSpec(SyntaxStyle s) {
@@ -507,5 +557,74 @@ public final class EditorThemeManager {
 			return null;
 		}
 		return new Color(Integer.parseInt(cleaned, 16));
+	}
+
+	// RCO
+	public static void refreshTextAreas() {
+		org.gjt.sp.jedit.View[] views = jEdit.getViews();
+		if (views == null)
+			return;
+
+		for (org.gjt.sp.jedit.View view : views) {
+			if (view == null)
+				continue;
+
+			org.gjt.sp.jedit.textarea.JEditTextArea textArea = view.getTextArea();
+			if (textArea != null) {
+				textArea.revalidate();
+				textArea.repaint();
+				if (textArea.getPainter() != null) {
+					textArea.getPainter()
+						.revalidate();
+					textArea.getPainter()
+						.repaint();
+				}
+			}
+		}
+	}
+
+	// RCO : applique exactement le même mapping de styles que
+	// SyntaxHiliteOptionPane
+	public static void applyResolvedStylesToJEdit(EditorTheme theme, boolean clearUserOverrides) {
+		
+		// 1. Dans AppearanceOptionPane.applySelectedTheme() après applyResolvedStylesToJEdit :
+		System.err.println("[TRACE] after applyResolvedStylesToJEdit keyword1=" + jEdit.getProperty("view.style.keyword1"));
+
+
+		
+		if (theme == null)
+			return;
+
+		if (clearUserOverrides) {
+			clearAllStyleOverrides();
+		}
+
+		for (int level = 0; level < 4; level++) {
+			String propName = "view.style.foldLine." + level;
+			SyntaxStyle style = theme.getFoldLineStyle(level);
+			if (style != null && !hasUserOverride(propName)) {
+				jEdit.setProperty(propName, org.gjt.sp.jedit.GUIUtilities.getStyleString(style));
+			}
+		}
+
+		Map<Byte, SyntaxStyle> tokenStyles = theme.getTokenStyles();
+		if (tokenStyles != null) {
+			for (byte id = 1; id < Token.ID_COUNT; id++) {
+				String propName = tokenIdToProperty(id);
+				if (propName == null) {
+					String tokenName = Token.tokenToString(id);
+					if (tokenName != null && !tokenName.isEmpty() && !"NULL".equals(tokenName)) {
+						propName = "view.style." + tokenName.toLowerCase();
+					}
+				}
+				if (propName == null || hasUserOverride(propName))
+					continue;
+
+				SyntaxStyle style = tokenStyles.get(id);
+				if (style != null) {
+					jEdit.setProperty(propName, org.gjt.sp.jedit.GUIUtilities.getStyleString(style));
+				}
+			}
+		}
 	}
 }

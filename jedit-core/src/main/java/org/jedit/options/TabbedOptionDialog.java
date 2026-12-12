@@ -52,6 +52,8 @@ import org.gjt.sp.jedit.OptionGroup;
 import org.gjt.sp.jedit.OptionPane;
 import org.gjt.sp.jedit.jEdit;
 import org.gjt.sp.jedit.gui.EnhancedDialog;
+import org.gjt.sp.jedit.rco.EditorTheme;
+import org.gjt.sp.jedit.rco.EditorThemeManager;
 
 // {{{ TabbedOptionDialog class
 /**
@@ -189,14 +191,21 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 	public void ok(boolean dispose) {
 		GUIUtilities.saveGeometry(this, getName());
 
-		// RCO : mémoriser les OptionPane déjà instanciés avant application des
-		// changements
-		Set<OptionPane> existingPanes = new HashSet<OptionPane>(panes);
-
 		for (OptionPane op : panes) {
 			if (shownPanes.contains(op))
 				op.save();
 		}
+
+		// RCO : si un thème a été appliqué pendant la passe de sauvegarde,
+		// réappliquer ses styles résolus après les _save() des autres panneaux
+		EditorTheme activeTheme = EditorThemeManager.getCurrentTheme();
+		if (activeTheme != null && jEdit.getBooleanProperty("options.theme.justApplied", false)) {
+			EditorThemeManager.applyResolvedStylesToJEdit(activeTheme, true);
+		}
+		jEdit.setBooleanProperty("options.theme.justApplied", false);
+
+		// Trace placée après op.save() et après l'éventuelle réapplication du thème
+		System.err.println("[TRACE] after panes save keyword1=" + jEdit.getProperty("view.style.keyword1"));
 
 		/* This will fire the PROPERTIES_CHANGED event */
 		jEdit.propertiesChanged();
@@ -204,25 +213,13 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 		// Save settings to disk
 		jEdit.saveSettings();
 
-		getRootPane().revalidate();
-		SwingUtilities.updateComponentTreeUI(getRootPane());
-		
-		// RCO : forcer les OptionPane déjà instanciés à adopter le nouveau thème
-		for (OptionPane op : existingPanes) {
-			if (op instanceof java.awt.Component) {
-				java.awt.Component comp = (java.awt.Component) op;
-				op.init();
-//				resetComponentThemeColors(comp);
-				SwingUtilities.updateComponentTreeUI(comp);
-				comp.invalidate();
-				comp.validate();
-				comp.repaint();
-			}
-		}
-		
+		// Reconstruire les panneaux déjà instanciés à partir des propriétés à jour
 		rebuildExistingPanes();
 
+		System.err.println("[TRACE] after rebuildExistingPanes keyword1=" + jEdit.getProperty("view.style.keyword1"));
+
 		if (getRootPane() != null) {
+			SwingUtilities.updateComponentTreeUI(getRootPane());
 			getRootPane().revalidate();
 			getRootPane().repaint();
 		}
@@ -230,7 +227,7 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 		// get rid of this dialog if necessary
 		if (dispose)
 			dispose();
-	} // }}}
+	} // }}}// }}}
 	
 	
 	
@@ -267,6 +264,7 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 				}
 
 				newPane.init();
+				System.err.println(newPane);
 
 				panes.set(i, newPane);
 				shownPanes.remove(oldPane);
@@ -289,36 +287,36 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 			tabs.setSelectedIndex(selectedIdx);
 	} // }}}
 
-	// {{{ resetComponentThemeColors()
-	// RCO
-	private void resetComponentThemeColors(java.awt.Component comp) {
-		if (comp == null)
-			return;
-
-		if (comp instanceof javax.swing.JComponent) {
-			javax.swing.JComponent jcomp = (javax.swing.JComponent) comp;
-			// Efface les couleurs/polices fixées manuellement pour laisser l'UI et le thème
-			// reprendre la main
-			if (jcomp.getClientProperty("rco.preserveColor") == null) {
-				jcomp.setBackground(null);
-				jcomp.setForeground(null);
-			}
-		}
-
-		if (comp instanceof javax.swing.JTable) {
-			javax.swing.JTable table = (javax.swing.JTable) comp;
-			javax.swing.table.TableModel model = table.getModel();
-			if (model instanceof javax.swing.table.AbstractTableModel) {
-				((javax.swing.table.AbstractTableModel) model).fireTableDataChanged();
-			}
-		}
-
-		if (comp instanceof java.awt.Container) {
-			for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
-				resetComponentThemeColors(child);
-			}
-		}
-	} // }}}
+//	// {{{ resetComponentThemeColors()
+//	// RCO
+//	private void resetComponentThemeColors(java.awt.Component comp) {
+//		if (comp == null)
+//			return;
+//
+//		if (comp instanceof javax.swing.JComponent) {
+//			javax.swing.JComponent jcomp = (javax.swing.JComponent) comp;
+//			// Efface les couleurs/polices fixées manuellement pour laisser l'UI et le thème
+//			// reprendre la main
+//			if (jcomp.getClientProperty("rco.preserveColor") == null) {
+//				jcomp.setBackground(null);
+//				jcomp.setForeground(null);
+//			}
+//		}
+//
+//		if (comp instanceof javax.swing.JTable) {
+//			javax.swing.JTable table = (javax.swing.JTable) comp;
+//			javax.swing.table.TableModel model = table.getModel();
+//			if (model instanceof javax.swing.table.AbstractTableModel) {
+//				((javax.swing.table.AbstractTableModel) model).fireTableDataChanged();
+//			}
+//		}
+//
+//		if (comp instanceof java.awt.Container) {
+//			for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+//				resetComponentThemeColors(child);
+//			}
+//		}
+//	} // }}}
 
 	// {{{ cancel()
 	public void cancel()

@@ -65,49 +65,52 @@ import org.gjt.sp.util.SyntaxUtilities;
 //{{{ SyntaxHiliteOptionPane class
 /**
  * Style option pane.
+ * 
  * @author Slava Pestov
- * @version $Id: SyntaxHiliteOptionPane.java 24411 2016-06-19 11:02:53Z kerik-sf $
+ * @version $Id: SyntaxHiliteOptionPane.java 24411 2016-06-19 11:02:53Z kerik-sf
+ *          $
  */
-public class SyntaxHiliteOptionPane extends AbstractOptionPane
-{
-	public static final EmptyBorder noFocusBorder = new EmptyBorder(1,1,1,1);
+public class SyntaxHiliteOptionPane extends AbstractOptionPane {
+	public static final EmptyBorder noFocusBorder = new EmptyBorder(1, 1, 1, 1);
 
-	//{{{ StyleOptionPane constructor
-	public SyntaxHiliteOptionPane()
-	{
+	// {{{ StyleOptionPane constructor
+	public SyntaxHiliteOptionPane() {
 		super("syntax");
 	}
-	//}}}
+	// }}}
 
-	//{{{ Protected members
+	// {{{ Protected members
 
-	//{{{ _init() method
+	// {{{ _init() method
 	@Override
-	protected void _init()
-	{
-		setLayout(new BorderLayout(6,6));
+	protected void _init() {
+		setLayout(new BorderLayout(6, 6));
 
-		add(BorderLayout.CENTER,createStyleTableScroller());
+		add(BorderLayout.CENTER, createStyleTableScroller());
 		// RCO
-		add(BorderLayout.SOUTH,createRevertButtonsPanel());
-	} //}}}
+		add(BorderLayout.SOUTH, createRevertButtonsPanel());
+	} // }}}
 
-	//{{{ _save() method
+	// {{{ _save() method
 	@Override
-	protected void _save()
-	{
+	protected void _save() {
 		styleModel.save();
-	} //}}}
+		System.err.println("SyntaxHiliteOptionPane _save");
+	} // }}}
 
-	//}}}
+	// }}}
 
-	//{{{ Private members
+	// {{{ Private members
 	private StyleTableModel styleModel;
 	private JTable styleTable;
 
-	//{{{ createStyleTableScroller() method
-	private JScrollPane createStyleTableScroller()
-	{
+	// {{{ createStyleTableScroller() method
+	private JScrollPane createStyleTableScroller() {
+		
+		// 3. Dans SyntaxHiliteOptionPane.createStyleTableScroller() avant styleModel = createStyleTableModel() :
+		System.err.println("[TRACE] before new StyleTableModel() keyword1=" + jEdit.getProperty("view.style.keyword1"));
+
+		
 		styleModel = createStyleTableModel();
 		styleTable = new JTable(styleModel);
 		styleTable.setRowHeight(GenericGUIUtilities.defaultRowHeight());
@@ -115,23 +118,23 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 		styleTable.setRowSelectionAllowed(true);
 		styleTable.setColumnSelectionAllowed(false);
 		styleTable.setCellSelectionEnabled(false);
-		styleTable.getTableHeader().setReorderingAllowed(false);
+		styleTable.getTableHeader()
+			.setReorderingAllowed(false);
 		styleTable.addMouseListener(new MouseHandler());
 		TableColumnModel tcm = styleTable.getColumnModel();
 		TableColumn styleColumn = tcm.getColumn(1);
 		styleColumn.setCellRenderer(new StyleTableModel.StyleRenderer());
 		Dimension d = styleTable.getPreferredSize();
-		d.height = Math.min(d.height,100);
+		d.height = Math.min(d.height, 100);
 		JScrollPane scroller = new JScrollPane(styleTable);
 		scroller.setPreferredSize(d);
 		return scroller;
-	} //}}}
+	} // }}}
 
-	//{{{ createRevertButtonsPanel() method
+	// {{{ createRevertButtonsPanel() method
 	// RCO
-	private JPanel createRevertButtonsPanel()
-	{
-		JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT,6,0));
+	private JPanel createRevertButtonsPanel() {
+		JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
 
 //		JButton revertSelected = new JButton("Revert to Theme");
 //		revertSelected.addActionListener(e ->
@@ -147,44 +150,39 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 //		panel.add(revertSelected);
 		panel.add(revertAll);
 		return panel;
-	} //}}}
+	} // }}}
 
-	//{{{ createStyleTableModel() method
-	private static StyleTableModel createStyleTableModel()
-	{
+	// {{{ createStyleTableModel() method
+	private static StyleTableModel createStyleTableModel() {
 		return new StyleTableModel();
-	} //}}}
+	} // }}}
 
-	//}}}
+	// }}}
 
-	//{{{ MouseHandler class
-	private class MouseHandler extends MouseAdapter
-	{
+	// {{{ MouseHandler class
+	private class MouseHandler extends MouseAdapter {
 		@Override
-		public void mouseClicked(MouseEvent evt)
-		{
+		public void mouseClicked(MouseEvent evt) {
 			int row = styleTable.rowAtPoint(evt.getPoint());
-			if(row == -1)
+			if (row == -1)
 				return;
 
 			SyntaxStyle style;
-			SyntaxStyle current = (SyntaxStyle)styleModel.getValueAt(row,1);
+			SyntaxStyle current = (SyntaxStyle) styleModel.getValueAt(row, 1);
 			String token = (String) styleModel.getValueAt(row, 0);
-			JDialog dialog = GenericGUIUtilities.getParentDialog(
-					SyntaxHiliteOptionPane.this);
+			JDialog dialog = GenericGUIUtilities.getParentDialog(SyntaxHiliteOptionPane.this);
 			if (dialog != null)
 				style = new StyleEditor(dialog, current, token).getStyle();
-			else
-			{
+			else {
 				View view = GUIUtilities.getView(SyntaxHiliteOptionPane.this);
 				style = new StyleEditor(view, current, token).getStyle();
 			}
-			if(style != null)
-				styleModel.setValueAt(style,row,1);
+			if (style != null)
+				styleModel.setValueAt(style, row, 1);
 		}
-	} //}}}
+	} // }}}
 
-	//{{{ StyleTableModel class
+	// {{{ StyleTableModel class
 	private static class StyleTableModel extends AbstractTableModel
 	{
 		private final java.util.List<StyleChoice> styleChoices;
@@ -192,6 +190,10 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 		//{{{ StyleTableModel constructor
 		StyleTableModel()
 		{
+
+			// 4. Dans SyntaxHiliteOptionPane.StyleTableModel() constructeur :
+			System.err.println("[TRACE] StyleTableModel() init, keyword1 prop=" + jEdit.getProperty("view.style.keyword1"));
+			
 			styleChoices = new Vector<StyleChoice>(Token.ID_COUNT + 4);
 			// start at 1 not 0 to skip Token.NULL
 			for(int i = 1; i < Token.ID_COUNT; i++)
@@ -299,8 +301,33 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 		private SyntaxStyle resolveThemeStyleForChoice(StyleChoice ch)
 		{
 			EditorTheme theme = EditorThemeManager.getCurrentTheme();
-			if(theme == null)
+			if(theme == null || ch == null)
 				return null;
+
+			if(ch.property != null)
+			{
+				switch(ch.property)
+				{
+					case "view.style.foldLine.0":
+						if(theme.getFoldLineStyle(0) != null)
+							return theme.getFoldLineStyle(0);
+						break;
+					case "view.style.foldLine.1":
+						if(theme.getFoldLineStyle(1) != null)
+							return theme.getFoldLineStyle(1);
+						break;
+					case "view.style.foldLine.2":
+						if(theme.getFoldLineStyle(2) != null)
+							return theme.getFoldLineStyle(2);
+						break;
+					case "view.style.foldLine.3":
+						if(theme.getFoldLineStyle(3) != null)
+							return theme.getFoldLineStyle(3);
+						break;
+					default:
+						break;
+				}
+			}
 
 			byte tokenId = Token.stringToToken(ch.label);
 			if(tokenId != Token.NULL)
@@ -329,15 +356,17 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 			}
 		} //}}}
 
-		//{{{ save() method
-		public void save()
-		{
-			for (StyleChoice ch : styleChoices)
-			{
-				jEdit.setProperty(ch.property,
-					GUIUtilities.getStyleString(ch.style));
+		// {{{ save() method
+		public void save() {
+			if (jEdit.getBooleanProperty("options.theme.justApplied", false))
+				return;
+
+			for (StyleChoice ch : styleChoices) {
+				if (EditorThemeManager.hasUserOverride(ch.property)) {
+					jEdit.setProperty(ch.property, GUIUtilities.getStyleString(ch.style));
+				}
 			}
-		} //}}}
+		} // }}}
 
 		//{{{ addStyleChoice() method
 		private void addStyleChoice(String label, String property)
@@ -413,6 +442,6 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 				return this;
 			} //}}}
 		} //}}}
-	} //}}}
+	} // }}}
 
-} //}}}
+} // }}}

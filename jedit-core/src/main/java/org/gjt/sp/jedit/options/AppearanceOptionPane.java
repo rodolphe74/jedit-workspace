@@ -49,11 +49,12 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import org.gjt.sp.jedit.AbstractOptionPane;
-import org.gjt.sp.jedit.GUIUtilities;
 import org.gjt.sp.jedit.OperatingSystem;
+import org.gjt.sp.jedit.View;
 import org.gjt.sp.jedit.jEdit;
 import org.gjt.sp.jedit.gui.ColorWellButton;
 import org.gjt.sp.jedit.gui.FontSelector;
@@ -66,35 +67,37 @@ import org.gjt.sp.util.IOUtilities;
 import org.gjt.sp.util.Log;
 //}}}
 
-public class AppearanceOptionPane extends AbstractOptionPane implements ItemListener
-{
+public class AppearanceOptionPane extends AbstractOptionPane implements ItemListener {
 	/**
-	 * List of icon themes that are supported in jEdit core.
-	 * Possible values of the jedit property 'icon-theme'
+	 * List of icon themes that are supported in jEdit core. Possible values of the
+	 * jedit property 'icon-theme'
 	 */
-	public static final String[] builtInIconThemes = {"tango", "old"};
+	public static final String[] builtInIconThemes = { "tango", "old" };
 
-	//{{{ AppearanceOptionPane constructor
-	public AppearanceOptionPane()
-	{
+	// RCO : mémoriser le chemin initial à l'init pour éviter de réappliquer le
+	// thème sans changement
+	private String initialThemePath;
+
+	// {{{ AppearanceOptionPane constructor
+	public AppearanceOptionPane() {
 		super("appearance");
-	} //}}}
+	} // }}}
 
-	//{{{ _init() method
+	// {{{ _init() method
 	@Override
-	protected void _init()
-	{
+	protected void _init() {
 		/* Look and feel */
 //		addComponent(new JLabel(jEdit.getProperty("options.appearance.lf.note")));
 
 		lfs = UIManager.getInstalledLookAndFeels();
 		String[] names = new String[lfs.length];
-		String lf = UIManager.getLookAndFeel().getClass().getName();
+		String lf = UIManager.getLookAndFeel()
+			.getClass()
+			.getName();
 		int index = 0;
-		for(int i = 0; i < names.length; i++)
-		{
+		for (int i = 0; i < names.length; i++) {
 			names[i] = lfs[i].getName();
-			if(lf.equals(lfs[i].getClassName()))
+			if (lf.equals(lfs[i].getClassName()))
 				index = i;
 		}
 
@@ -112,17 +115,15 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 		iconThemes = new JComboBox<String>(themes);
 		addComponent(jEdit.getProperty("options.appearance.iconTheme"), iconThemes);
 		String oldTheme = IconTheme.get();
-		for (int i=0; i<themes.length; ++i)
-		{
-			if (themes[i].equals(oldTheme))
-			{
+		for (int i = 0; i < themes.length; ++i) {
+			if (themes[i].equals(oldTheme)) {
 				iconThemes.setSelectedIndex(i);
 				break;
 			}
 		}
 
 		// RCO les polices sont gérées par le theme et la modif n'est pas nécessaire
-		
+
 //		/* Primary Swing font for button, menu, and label components */
 //		Font pf = jEdit.getFontProperty("metal.primary.font");
 //		primaryFont = new FontSelector(pf);
@@ -145,31 +146,26 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 
 		/* History count */
 		history = new NumericTextField(jEdit.getProperty("history"), true);
-		addComponent(jEdit.getProperty("options.appearance.history"),history);
+		addComponent(jEdit.getProperty("options.appearance.history"), history);
 
 		/* Menu spillover count */
 		menuSpillover = new NumericTextField(jEdit.getProperty("menu.spillover"), true);
-		addComponent(jEdit.getProperty("options.appearance.menuSpillover"),menuSpillover);
+		addComponent(jEdit.getProperty("options.appearance.menuSpillover"), menuSpillover);
 
 		addSeparator("options.appearance.systrayicon.label");
 
-		systemTrayIcon = new JCheckBox(
-				jEdit.getProperty("options.appearance.systrayicon"),
+		systemTrayIcon = new JCheckBox(jEdit.getProperty("options.appearance.systrayicon"),
 				jEdit.getBooleanProperty("systrayicon", true));
-		if (!SystemTray.isSupported())
-		{
+		if (!SystemTray.isSupported()) {
 			systemTrayIcon.setSelected(false);
 			systemTrayIcon.setEnabled(false);
-			addComponent(new JLabel(jEdit.getProperty(
-					"options.appearance.systrayicon.not.supported")));
+			addComponent(new JLabel(jEdit.getProperty("options.appearance.systrayicon.not.supported")));
 		}
 		addComponent(systemTrayIcon);
 
-		if (OperatingSystem.isX11())
-		{
-			String systemTrayIconBackground = jEdit
-					.getProperty("systrayicon.background", "autodetect")
-					.toLowerCase();
+		if (OperatingSystem.isX11()) {
+			String systemTrayIconBackground = jEdit.getProperty("systrayicon.background", "autodetect")
+				.toLowerCase();
 
 			systemTrayIconBackgroundDefault = new JRadioButton(
 					jEdit.getProperty("options.appearance.systrayicon.background.default"),
@@ -203,22 +199,18 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 
 			addComponent(systemTrayIconBackgroundFixedColor);
 
-			systemTrayIconBackgroundColor = new ColorWellButton(
-					jEdit.getColorProperty("systrayicon.bgColor"));
+			systemTrayIconBackgroundColor = new ColorWellButton(jEdit.getColorProperty("systrayicon.bgColor"));
 			systemTrayIconBackgroundColor.setEnabled(
-					systemTrayIconBackgroundFixedColor.isEnabled()
-							&& systemTrayIconBackgroundFixedColor.isSelected());
+					systemTrayIconBackgroundFixedColor.isEnabled() && systemTrayIconBackgroundFixedColor.isSelected());
 			JLabel systemTrayIconBackgroundColorLabel = newLabel(
 					jEdit.getProperty("options.appearance.systrayicon.background.color.label"),
 					systemTrayIconBackgroundColor);
 			systemTrayIconBackgroundColorLabel.setBorder(createEmptyBorder(0, 0, 0, 12));
 			systemTrayIconBackgroundColorLabel.setEnabled(
-					systemTrayIconBackgroundFixedColor.isEnabled()
-							&& systemTrayIconBackgroundFixedColor.isSelected());
+					systemTrayIconBackgroundFixedColor.isEnabled() && systemTrayIconBackgroundFixedColor.isSelected());
 			addComponent(systemTrayIconBackgroundColorLabel, systemTrayIconBackgroundColor, VERTICAL);
 
-			systemTrayIconBackgroundFixedColor.addItemListener(itemEvent ->
-			{
+			systemTrayIconBackgroundFixedColor.addItemListener(itemEvent -> {
 				boolean selected = itemEvent.getStateChange() == SELECTED;
 				systemTrayIconBackgroundColorLabel.setEnabled(selected);
 				systemTrayIconBackgroundColor.setEnabled(selected);
@@ -226,22 +218,19 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 
 			addComponent(systemTrayIconBackgroundPickedRectangle);
 
-			Color[][] systemTrayIconBackgroundRectangleColorMatrix =
-					jEdit.getColorMatrixProperty("systrayicon.bgPixel");
+			Color[][] systemTrayIconBackgroundRectangleColorMatrix = jEdit
+				.getColorMatrixProperty("systrayicon.bgPixel");
 			BufferedImage systemTrayIconBackgroundRectangleImage = null;
-			if (systemTrayIconBackgroundRectangleColorMatrix != null)
-			{
-				int[] systemTrayIconBackgroundRectangleColors =
-						Arrays.stream(systemTrayIconBackgroundRectangleColorMatrix)
-								.flatMap(Arrays::stream)
-								.mapToInt(Color::getRGB)
-								.toArray();
+			if (systemTrayIconBackgroundRectangleColorMatrix != null) {
+				int[] systemTrayIconBackgroundRectangleColors = Arrays
+					.stream(systemTrayIconBackgroundRectangleColorMatrix)
+					.flatMap(Arrays::stream)
+					.mapToInt(Color::getRGB)
+					.toArray();
 				int width = systemTrayIconBackgroundRectangleColorMatrix[0].length;
 				int height = systemTrayIconBackgroundRectangleColorMatrix.length;
-				systemTrayIconBackgroundRectangleImage =
-						new BufferedImage(width, height, TYPE_INT_RGB);
-				systemTrayIconBackgroundRectangleImage.setRGB(
-						0, 0, width, height,
+				systemTrayIconBackgroundRectangleImage = new BufferedImage(width, height, TYPE_INT_RGB);
+				systemTrayIconBackgroundRectangleImage.setRGB(0, 0, width, height,
 						systemTrayIconBackgroundRectangleColors, 0, width);
 			}
 			systemTrayIconBackgroundRectangle = new ScreenRectangleSelectionButton(
@@ -250,48 +239,35 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 					jEdit.getProperty("options.appearance.systrayicon.background.pixel.label"),
 					systemTrayIconBackgroundRectangle);
 
-			if (SystemTray.isSupported())
-			{
-				systemTrayIconBackgroundRectangle.setRectangleDimension(
-						SystemTray.getSystemTray().getTrayIconSize());
-				systemTrayIconBackgroundRectangle.setEnabled(
-						systemTrayIconBackgroundPickedRectangle.isEnabled()
-								&& systemTrayIconBackgroundPickedRectangle.isSelected());
+			if (SystemTray.isSupported()) {
+				systemTrayIconBackgroundRectangle.setRectangleDimension(SystemTray.getSystemTray()
+					.getTrayIconSize());
+				systemTrayIconBackgroundRectangle.setEnabled(systemTrayIconBackgroundPickedRectangle.isEnabled()
+						&& systemTrayIconBackgroundPickedRectangle.isSelected());
 				systemTrayBackgroundRectangleLabel.setBorder(createEmptyBorder(0, 0, 0, 12));
-				systemTrayBackgroundRectangleLabel.setEnabled(
-						systemTrayIconBackgroundPickedRectangle.isEnabled()
-								&& systemTrayIconBackgroundPickedRectangle.isSelected());
-				addComponent(systemTrayBackgroundRectangleLabel, systemTrayIconBackgroundRectangle,
-						VERTICAL);
+				systemTrayBackgroundRectangleLabel.setEnabled(systemTrayIconBackgroundPickedRectangle.isEnabled()
+						&& systemTrayIconBackgroundPickedRectangle.isSelected());
+				addComponent(systemTrayBackgroundRectangleLabel, systemTrayIconBackgroundRectangle, VERTICAL);
 			}
 
-			systemTrayIconBackgroundPickedRectangle.addItemListener(itemEvent ->
-			{
+			systemTrayIconBackgroundPickedRectangle.addItemListener(itemEvent -> {
 				boolean selected = itemEvent.getStateChange() == SELECTED;
 				systemTrayBackgroundRectangleLabel.setEnabled(selected);
 				systemTrayIconBackgroundRectangle.setEnabled(selected);
 			});
 
-			systemTrayIcon.addItemListener(itemEvent ->
-			{
+			systemTrayIcon.addItemListener(itemEvent -> {
 				boolean selected = itemEvent.getStateChange() == SELECTED;
 				systemTrayIconBackgroundDefault.setEnabled(selected);
 				systemTrayIconBackgroundAutodetect.setEnabled(selected);
 				systemTrayIconBackgroundFixedColor.setEnabled(selected);
 				systemTrayIconBackgroundPickedRectangle.setEnabled(selected);
-				if (selected)
-				{
-					systemTrayIconBackgroundColorLabel.setEnabled(
-							systemTrayIconBackgroundFixedColor.isSelected());
-					systemTrayIconBackgroundColor.setEnabled(
-							systemTrayIconBackgroundFixedColor.isSelected());
-					systemTrayBackgroundRectangleLabel.setEnabled(
-							systemTrayIconBackgroundPickedRectangle.isSelected());
-					systemTrayIconBackgroundRectangle.setEnabled(
-							systemTrayIconBackgroundPickedRectangle.isSelected());
-				}
-				else
-				{
+				if (selected) {
+					systemTrayIconBackgroundColorLabel.setEnabled(systemTrayIconBackgroundFixedColor.isSelected());
+					systemTrayIconBackgroundColor.setEnabled(systemTrayIconBackgroundFixedColor.isSelected());
+					systemTrayBackgroundRectangleLabel.setEnabled(systemTrayIconBackgroundPickedRectangle.isSelected());
+					systemTrayIconBackgroundRectangle.setEnabled(systemTrayIconBackgroundPickedRectangle.isSelected());
+				} else {
 					systemTrayIconBackgroundColorLabel.setEnabled(false);
 					systemTrayIconBackgroundColor.setEnabled(false);
 					systemTrayBackgroundRectangleLabel.setEnabled(false);
@@ -303,18 +279,16 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 		addSeparator("options.appearance.startup.label");
 
 		/* Show splash screen */
-		showSplash = new JCheckBox(jEdit.getProperty(
-			"options.appearance.showSplash"));
+		showSplash = new JCheckBox(jEdit.getProperty("options.appearance.showSplash"));
 		String settingsDirectory = jEdit.getSettingsDirectory();
-		if(settingsDirectory == null)
+		if (settingsDirectory == null)
 			showSplash.setSelected(true);
 		else
-			showSplash.setSelected(!new File(settingsDirectory,"nosplash").exists());
+			showSplash.setSelected(!new File(settingsDirectory, "nosplash").exists());
 		addComponent(showSplash);
 
 		/* Show tip of the day */
-		showTips = new JCheckBox(jEdit.getProperty(
-			"options.appearance.showTips"));
+		showTips = new JCheckBox(jEdit.getProperty("options.appearance.showTips"));
 		showTips.setSelected(jEdit.getBooleanProperty("tip.show"));
 		addComponent(showTips);
 
@@ -341,59 +315,54 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 //		addComponent(decorateDialogs);
 
 		lnfChanged = false;
-	} //}}}
+	} // }}}
 
-	private void addThemeSelectorComboBox()
-	{
+	private void addThemeSelectorComboBox() {
 		// RCO
 		themePaths.clear();
 
 		List<EditorThemeManager.ThemeEntry> themes = EditorThemeManager.listAvailableThemes();
-		for (EditorThemeManager.ThemeEntry entry : themes)
-		{
+		for (EditorThemeManager.ThemeEntry entry : themes) {
 			themePaths.put(entry.name(), entry.path());
 		}
 
-		themeCombo = new JComboBox<>(themePaths.keySet().toArray(new String[0]));
+		themeCombo = new JComboBox<>(themePaths.keySet()
+			.toArray(new String[0]));
 
-		String currentTheme = jEdit.getProperty(
-			"options.theme.selected",
-			"/themes/gruvbox-light.properties");
+		String currentTheme = jEdit.getProperty("options.theme.selected", "/themes/gruvbox-light.properties");
 
-		for (Map.Entry<String, String> entry : themePaths.entrySet())
-		{
-			if (entry.getValue().equals(currentTheme))
-			{
+		for (Map.Entry<String, String> entry : themePaths.entrySet()) {
+			if (entry.getValue()
+				.equals(currentTheme)) {
 				themeCombo.setSelectedItem(entry.getKey());
 				break;
 			}
 		}
 
+		String selectedLabel = (String) themeCombo.getSelectedItem();
+		initialThemePath = (selectedLabel != null) ? themePaths.get(selectedLabel) : currentTheme;
+
 		addComponent(jEdit.getProperty("options.theme.label", "Thème :"), themeCombo);
 	}
 
-	//{{{ _save() method
+	// {{{ _save() method
 	@Override
-	protected void _save()
-	{
-		if (lnfChanged)
-		{
+	protected void _save() {
+		System.err.println("AppearanceOptionPane _save");
+		if (lnfChanged) {
 			String lf = lfs[lookAndFeel.getSelectedIndex()].getClassName();
 			jEdit.setProperty("lookAndFeel", lf);
 		}
 //		jEdit.setFontProperty("metal.primary.font",primaryFont.getFont());
 //		jEdit.setFontProperty("metal.secondary.font",secondaryFont.getFont());
 //		jEdit.setFontProperty("helpviewer.font", helpViewerFont.getFont());
-		jEdit.setProperty("history",history.getText());
-		jEdit.setProperty("menu.spillover",menuSpillover.getText());
-		jEdit.setBooleanProperty("tip.show",showTips.isSelected());
-		if (SystemTray.isSupported())
-		{
+		jEdit.setProperty("history", history.getText());
+		jEdit.setProperty("menu.spillover", menuSpillover.getText());
+		jEdit.setBooleanProperty("tip.show", showTips.isSelected());
+		if (SystemTray.isSupported()) {
 			jEdit.setBooleanProperty("systrayicon", systemTrayIcon.isSelected());
-			if (OperatingSystem.isX11())
-			{
-				String systemTrayIconBackgroundOld =
-						jEdit.getProperty("systrayicon.background", "autodetect");
+			if (OperatingSystem.isX11()) {
+				String systemTrayIconBackgroundOld = jEdit.getProperty("systrayicon.background", "autodetect");
 				String systemTrayIconBackgroundNew;
 				if (systemTrayIconBackgroundDefault.isSelected())
 					systemTrayIconBackgroundNew = "default";
@@ -405,61 +374,47 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 					systemTrayIconBackgroundNew = "picked";
 				else
 					systemTrayIconBackgroundNew = "autodetect";
-				jEdit.setProperty(
-						"systrayicon.background",
-						systemTrayIconBackgroundNew);
+				jEdit.setProperty("systrayicon.background", systemTrayIconBackgroundNew);
 
-				Color systemTrayIconBackgroundColorOld =
-						jEdit.getColorProperty("systrayicon.bgColor");
-				Color systemTrayIconBackgroundColorNew =
-						systemTrayIconBackgroundColor.getSelectedColor();
-				jEdit.setColorProperty(
-						"systrayicon.bgColor",
-						systemTrayIconBackgroundColorNew);
+				Color systemTrayIconBackgroundColorOld = jEdit.getColorProperty("systrayicon.bgColor");
+				Color systemTrayIconBackgroundColorNew = systemTrayIconBackgroundColor.getSelectedColor();
+				jEdit.setColorProperty("systrayicon.bgColor", systemTrayIconBackgroundColorNew);
 
-				Color[][] systemTrayIconBackgroundRectangleColorMatrixOld =
-						jEdit.getColorMatrixProperty("systrayicon.bgPixel");
-				BufferedImage systemTrayIconBackgroundRectangleImage =
-						systemTrayIconBackgroundRectangle.getSelectedImage();
+				Color[][] systemTrayIconBackgroundRectangleColorMatrixOld = jEdit
+					.getColorMatrixProperty("systrayicon.bgPixel");
+				BufferedImage systemTrayIconBackgroundRectangleImage = systemTrayIconBackgroundRectangle
+					.getSelectedImage();
 				Color[][] systemTrayIconBackgroundRectangleColorMatrixNew = null;
 				if (systemTrayIconBackgroundRectangleImage != null) {
 					int width = systemTrayIconBackgroundRectangleImage.getWidth();
 					int height = systemTrayIconBackgroundRectangleImage.getHeight();
-					Color[] systemTrayIconBackgroundRectangleColors =
-							Arrays.stream(systemTrayIconBackgroundRectangleImage
-									.getRGB(0, 0, width, height, null, 0, width))
-									.mapToObj(Color::new)
-									.toArray(Color[]::new);
-					systemTrayIconBackgroundRectangleColorMatrixNew = IntStream
-							.range(0, height)
-							.mapToObj(i -> Arrays.copyOfRange(
-									systemTrayIconBackgroundRectangleColors,
-									i * width,
-									(i + 1) * width))
-							.toArray(Color[][]::new);
+					Color[] systemTrayIconBackgroundRectangleColors = Arrays
+						.stream(systemTrayIconBackgroundRectangleImage.getRGB(0, 0, width, height, null, 0, width))
+						.mapToObj(Color::new)
+						.toArray(Color[]::new);
+					systemTrayIconBackgroundRectangleColorMatrixNew = IntStream.range(0, height)
+						.mapToObj(i -> Arrays.copyOfRange(systemTrayIconBackgroundRectangleColors, i * width,
+								(i + 1) * width))
+						.toArray(Color[][]::new);
 				}
-				jEdit.setColorMatrixProperty(
-						"systrayicon.bgPixel",
-						systemTrayIconBackgroundRectangleColorMatrixNew);
+				jEdit.setColorMatrixProperty("systrayicon.bgPixel", systemTrayIconBackgroundRectangleColorMatrixNew);
 
 				// replace tray icon if changes need to be applied
 				if (!systemTrayIconBackgroundOld.equals(systemTrayIconBackgroundNew)
 						|| (systemTrayIconBackgroundNew.equals("fixed")
-							&& !systemTrayIconBackgroundColorOld.equals(
-									systemTrayIconBackgroundColorNew))
+								&& !systemTrayIconBackgroundColorOld.equals(systemTrayIconBackgroundColorNew))
 						|| (systemTrayIconBackgroundNew.equals("picked")
-							&& !Arrays.deepEquals(
-									systemTrayIconBackgroundRectangleColorMatrixOld,
-									systemTrayIconBackgroundRectangleColorMatrixNew)))
-				{
+								&& !Arrays.deepEquals(systemTrayIconBackgroundRectangleColorMatrixOld,
+										systemTrayIconBackgroundRectangleColorMatrixNew))) {
 					JTrayIconManager.removeTrayIcon();
 					JTrayIconManager.addTrayIcon();
 				}
 			}
 		}
-		
-		IconTheme.set(iconThemes.getSelectedItem().toString());
-		
+
+		IconTheme.set(iconThemes.getSelectedItem()
+			.toString());
+
 		// adjust swing properties for button, menu, and label, and list and
 		// textfield fonts
 //		setFonts();
@@ -472,48 +427,77 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 //		jEdit.setBooleanProperty("textColors",textColors.isSelected());
 //		jEdit.setBooleanProperty("decorate.frames",decorateFrames.isSelected());
 //		jEdit.setBooleanProperty("decorate.dialogs",decorateDialogs.isSelected());
-		
-		
-		
+
 		// RCO suppression de certaines proprietes
-		if (textColors != null)
-		{
-		    jEdit.setBooleanProperty("textColors", textColors.isSelected());
+		if (textColors != null) {
+			jEdit.setBooleanProperty("textColors", textColors.isSelected());
 		}
-		if (decorateFrames != null)
-		{
-		    jEdit.setBooleanProperty("decorate.frames", decorateFrames.isSelected());
+		if (decorateFrames != null) {
+			jEdit.setBooleanProperty("decorate.frames", decorateFrames.isSelected());
 		}
-		if (decorateDialogs != null)
-		{
-		    jEdit.setBooleanProperty("decorate.dialogs", decorateDialogs.isSelected());
+		if (decorateDialogs != null) {
+			jEdit.setBooleanProperty("decorate.dialogs", decorateDialogs.isSelected());
 		}
-		
-		
-		
+
 		// RCO sauvegarde du theme
+		applySelectedTheme();
+	} // }}}
+
+	// {{{ applySelectedTheme() method
+	// RCO
+	private void applySelectedTheme() {
 		String selectedLabel = (String) themeCombo.getSelectedItem();
-		if (selectedLabel != null)
-		{
-			String resourcePath = themePaths.get(selectedLabel);
-			if (resourcePath != null)
-			{
-				jEdit.setProperty("options.theme.selected", resourcePath);
+		if (selectedLabel == null)
+			return;
 
-				Font editorFont = jEdit.getFontProperty("view.font");
-				String fontFamily = (editorFont != null) ? editorFont.getFamily() : "Monospaced";
-				int fontSize = (editorFont != null) ? editorFont.getSize() : 13;
+		String resourcePath = themePaths.get(selectedLabel);
+		if (resourcePath == null)
+			return;
 
-				EditorTheme theme = EditorThemeManager.loadThemeFromClasspath(
-					resourcePath, fontFamily, fontSize);
-				EditorThemeManager.applyTheme(theme, true);
-			}
+		// Ne réappliquer le thème complet que si l'utilisateur a effectivement changé
+		// de thème
+		if (resourcePath.equals(initialThemePath)) {
+			jEdit.setBooleanProperty("options.theme.justApplied", false);
+			return;
 		}
-	} //}}}
 
-	//{{{ Private members
+		initialThemePath = resourcePath;
+		jEdit.setProperty("options.theme.selected", resourcePath);
+		jEdit.setBooleanProperty("options.theme.justApplied", true);
 
-	//{{{ Instance variables
+		Font editorFont = jEdit.getFontProperty("view.font");
+		String fontFamily = (editorFont != null) ? editorFont.getFamily() : "Monospaced";
+		int fontSize = (editorFont != null) ? editorFont.getSize() : 13;
+
+		EditorTheme theme = EditorThemeManager.loadThemeFromClasspath(resourcePath, fontFamily, fontSize);
+		EditorThemeManager.applyTheme(theme, true);
+		EditorThemeManager.applyResolvedStylesToJEdit(theme, true);
+
+		System.err
+			.println("[TRACE] after applyResolvedStylesToJEdit keyword1=" + jEdit.getProperty("view.style.keyword1"));
+
+		SwingUtilities.invokeLater(() -> {
+			View[] views = jEdit.getViews();
+			if (views == null)
+				return;
+
+			for (View view : views) {
+				if (view == null)
+					continue;
+				if (view.getTextArea() != null && view.getTextArea()
+					.getPainter() != null) {
+					view.getTextArea()
+						.getPainter()
+						.repaint();
+				}
+				view.repaint();
+			}
+		});
+	} // }}}
+
+	// {{{ Private members
+
+	// {{{ Instance variables
 	private UIManager.LookAndFeelInfo[] lfs;
 	private JComboBox<String> lookAndFeel;
 	private FontSelector primaryFont;
@@ -536,46 +520,36 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 	private ColorWellButton systemTrayIconBackgroundColor;
 	private ScreenRectangleSelectionButton systemTrayIconBackgroundRectangle;
 	private boolean lnfChanged = false;
-	
+
 	// RCO
 	private JComboBox<String> themeCombo;
 	private final Map<String, String> themePaths = new LinkedHashMap<>();
-	
-	//}}}
 
-	//{{{ setFileFlag() method
-	private void setFileFlag(String fileName, boolean present)
-	{
+	// }}}
+
+	// {{{ setFileFlag() method
+	private void setFileFlag(String fileName, boolean present) {
 		String settingsDirectory = jEdit.getSettingsDirectory();
-		if(settingsDirectory != null)
-		{
+		if (settingsDirectory != null) {
 			File file = new File(settingsDirectory, fileName);
-			if (!present)
-			{
+			if (!present) {
 				file.delete();
-			}
-			else
-			{
+			} else {
 				FileOutputStream out = null;
-				try
-				{
+				try {
 					out = new FileOutputStream(file);
 					out.write('\n');
 					out.close();
-				}
-				catch(IOException io)
-				{
-					Log.log(Log.ERROR,this,io);
-				}
-				finally
-				{
+				} catch (IOException io) {
+					Log.log(Log.ERROR, this, io);
+				} finally {
 					IOUtilities.closeQuietly(out);
 				}
 			}
 		}
-	} //}}}
+	} // }}}
 
-	//{{{ setFonts() method
+	// {{{ setFonts() method
 	@SuppressWarnings("unused")
 	private void setFonts() {
 		// "primary" font, for buttons, labels, menus, etc, components that just
@@ -617,13 +591,12 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 		UIManager.put("TextArea.font", secondaryFont.getFont());
 		UIManager.put("TextField.font", secondaryFont.getFont());
 		UIManager.put("TextPane.font", secondaryFont.getFont());
-	} //}}}
+	} // }}}
 
-    //}}}
+	// }}}
 
 	// {{{ itemStateChanged() methods
-    public final void itemStateChanged( ItemEvent evt )
-    {
+	public final void itemStateChanged(ItemEvent evt) {
 		lnfChanged = true;
-    } // }}}
+	} // }}}
 }
