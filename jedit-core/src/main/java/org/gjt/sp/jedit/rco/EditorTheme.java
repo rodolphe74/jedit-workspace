@@ -11,6 +11,11 @@ import java.util.Map;
 import java.util.Objects;
 
 public final class EditorTheme {
+	public static final byte FOLD_LINE_0 = -1;
+	public static final byte FOLD_LINE_1 = -2;
+	public static final byte FOLD_LINE_2 = -3;
+	public static final byte FOLD_LINE_3 = -4;
+
 	private final String name;
 	private final boolean dark;
 
@@ -24,7 +29,7 @@ public final class EditorTheme {
 	private final Color wrapGuideColor;
 	private final Color eolMarkerColor;
 
-	// Coloration syntaxique (par type de Token)
+	// Coloration syntaxique (par type de Token et lignes repliées)
 	private final Map<Byte, SyntaxStyle> tokenStyles;
 
 	private EditorTheme(Builder builder) {
@@ -101,6 +106,11 @@ public final class EditorTheme {
 		return tokenStyles.get(tokenId);
 	}
 
+	public SyntaxStyle getFoldLineStyle(int level) {
+		byte key = Builder.foldLevelKey(level);
+		return key != 0 ? tokenStyles.get(key) : null;
+	}
+
 	public Map<Byte, SyntaxStyle> getTokenStyles() {
 		return tokenStyles;
 	}
@@ -173,6 +183,29 @@ public final class EditorTheme {
 			return this;
 		}
 
+		public Builder foldLineStyle(int level, SyntaxStyle style) {
+			byte key = foldLevelKey(level);
+			if (key != 0 && style != null) {
+				this.tokenStyles.put(key, style);
+			}
+			return this;
+		}
+
+		public static byte foldLevelKey(int level) {
+			switch (level) {
+			case 0:
+				return FOLD_LINE_0;
+			case 1:
+				return FOLD_LINE_1;
+			case 2:
+				return FOLD_LINE_2;
+			case 3:
+				return FOLD_LINE_3;
+			default:
+				return 0;
+			}
+		}
+
 		public EditorTheme build() {
 			return new EditorTheme(this);
 		}
@@ -184,19 +217,19 @@ public final class EditorTheme {
 		Font italicFont = baseFont.deriveFont(Font.ITALIC);
 
 		return new Builder("DarkScheme").dark(true)
-				.tokenStyle(Token.COMMENT1, new SyntaxStyle(new Color(0x92, 0x83, 0x74), null, italicFont))
-				.tokenStyle(Token.COMMENT2, new SyntaxStyle(new Color(0x92, 0x83, 0x74), null, italicFont))
-				.tokenStyle(Token.KEYWORD1, new SyntaxStyle(new Color(0xFB, 0x49, 0x34), null, boldFont))
-				.tokenStyle(Token.KEYWORD2, new SyntaxStyle(new Color(0x83, 0xA5, 0x98), null, baseFont))
-				.tokenStyle(Token.KEYWORD3, new SyntaxStyle(new Color(0xFA, 0xBD, 0x2F), null, baseFont))
-				.tokenStyle(Token.KEYWORD4, new SyntaxStyle(new Color(0xFE, 0x80, 0x19), null, baseFont))
-				.tokenStyle(Token.LITERAL1, new SyntaxStyle(new Color(0xB8, 0xBB, 0x26), null, baseFont))
-				.tokenStyle(Token.LITERAL2, new SyntaxStyle(new Color(0xB8, 0xBB, 0x26), null, baseFont))
-				.tokenStyle(Token.DIGIT, new SyntaxStyle(new Color(0xD3, 0x86, 0x9B), null, baseFont))
-				.tokenStyle(Token.FUNCTION, new SyntaxStyle(new Color(0x8E, 0xC0, 0x7C), null, baseFont))
-				.tokenStyle(Token.OPERATOR, new SyntaxStyle(new Color(0xFE, 0x80, 0x19), null, baseFont))
-				.tokenStyle(Token.INVALID,
-						new SyntaxStyle(new Color(0xFB, 0x49, 0x34), new Color(0x3C, 0x1F, 0x1E), boldFont))
-				.build();
+			.tokenStyle(Token.COMMENT1, new SyntaxStyle(new Color(0x92, 0x83, 0x74), null, italicFont))
+			.tokenStyle(Token.COMMENT2, new SyntaxStyle(new Color(0x92, 0x83, 0x74), null, italicFont))
+			.tokenStyle(Token.KEYWORD1, new SyntaxStyle(new Color(0xFB, 0x49, 0x34), null, boldFont))
+			.tokenStyle(Token.KEYWORD2, new SyntaxStyle(new Color(0x83, 0xA5, 0x98), null, baseFont))
+			.tokenStyle(Token.KEYWORD3, new SyntaxStyle(new Color(0xFA, 0xBD, 0x2F), null, baseFont))
+			.tokenStyle(Token.KEYWORD4, new SyntaxStyle(new Color(0xFE, 0x80, 0x19), null, baseFont))
+			.tokenStyle(Token.LITERAL1, new SyntaxStyle(new Color(0xB8, 0xBB, 0x26), null, baseFont))
+			.tokenStyle(Token.LITERAL2, new SyntaxStyle(new Color(0xB8, 0xBB, 0x26), null, baseFont))
+			.tokenStyle(Token.DIGIT, new SyntaxStyle(new Color(0xD3, 0x86, 0x9B), null, baseFont))
+			.tokenStyle(Token.FUNCTION, new SyntaxStyle(new Color(0x8E, 0xC0, 0x7C), null, baseFont))
+			.tokenStyle(Token.OPERATOR, new SyntaxStyle(new Color(0xFE, 0x80, 0x19), null, baseFont))
+			.tokenStyle(Token.INVALID,
+					new SyntaxStyle(new Color(0xFB, 0x49, 0x34), new Color(0x3C, 0x1F, 0x1E), boldFont))
+			.build();
 	}
 }

@@ -277,6 +277,7 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane
 				ch.style = new SyntaxStyle(themeStyle.getForegroundColor(), themeStyle.getBackgroundColor(),
 						mergedFont);
 			} else {
+				System.err.println(ch + ";" + ch.property);
 				ch.style = SyntaxUtilities.parseStyle(jEdit.getProperty(ch.property), originalFont.getFamily(),
 						originalFont.getSize(), true);
 			}

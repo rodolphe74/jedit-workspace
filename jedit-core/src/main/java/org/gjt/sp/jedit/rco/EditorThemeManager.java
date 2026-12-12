@@ -103,11 +103,13 @@ public final class EditorThemeManager {
 				if (Files.isDirectory(dirPath)) {
 					try (Stream<Path> stream = Files.list(dirPath)) {
 						String prefix = "/" + normalizedDir;
-						stream.filter(Files::isRegularFile).map(p -> p.getFileName().toString())
-								.filter(fileName -> fileName.endsWith(".properties"))
-								.map(fileName -> new ThemeEntry(resolveThemeName(prefix + fileName, fileName),
-										prefix + fileName))
-								.forEach(result::add);
+						stream.filter(Files::isRegularFile)
+							.map(p -> p.getFileName()
+								.toString())
+							.filter(fileName -> fileName.endsWith(".properties"))
+							.map(fileName -> new ThemeEntry(resolveThemeName(prefix + fileName, fileName),
+									prefix + fileName))
+							.forEach(result::add);
 					}
 				}
 			} else if ("jar".equals(protocol)) {
@@ -115,9 +117,11 @@ public final class EditorThemeManager {
 				try (JarFile jarFile = conn.getJarFile()) {
 					Enumeration<JarEntry> entries = jarFile.entries();
 					while (entries.hasMoreElements()) {
-						String entryName = entries.nextElement().getName();
+						String entryName = entries.nextElement()
+							.getName();
 						if (entryName.startsWith(normalizedDir) && entryName.endsWith(".properties")
-								&& !entryName.substring(normalizedDir.length()).contains("/")) {
+								&& !entryName.substring(normalizedDir.length())
+									.contains("/")) {
 							String fileName = entryName.substring(normalizedDir.length());
 							String resourcePath = "/" + normalizedDir + fileName;
 							result.add(new ThemeEntry(resolveThemeName(resourcePath, fileName), resourcePath));
@@ -221,14 +225,8 @@ public final class EditorThemeManager {
 				jEdit.unsetProperty(propName + USER_OVERRIDE_SUFFIX);
 			}
 		}
-		String[] foldProps = {
-			"view.style.foldLine.0",
-			"view.style.foldLine.1",
-			"view.style.foldLine.2",
-			"view.style.foldLine.3"
-		};
-		for (String prop : foldProps) {
-			jEdit.unsetProperty(prop + USER_OVERRIDE_SUFFIX);
+		for (int level = 0; level < 4; level++) {
+			jEdit.unsetProperty("view.style.foldLine." + level + USER_OVERRIDE_SUFFIX);
 		}
 	}
 
@@ -248,27 +246,73 @@ public final class EditorThemeManager {
 		setTemporaryIfNotOverridden("view.wrapGuideColor", toHex(theme.getWrapGuideColor()));
 		setTemporaryIfNotOverridden("view.eolMarkerColor", toHex(theme.getEolMarkerColor()));
 
-		for (Map.Entry<Byte, SyntaxStyle> entry : theme.getTokenStyles().entrySet()) {
-			String propName = tokenIdToProperty(entry.getKey());
-			if (propName != null && entry.getValue() != null && !hasUserOverride(propName)) {
-				SyntaxStyle s = entry.getValue();
-				StringBuilder spec = new StringBuilder("color:").append(toHex(s.getForegroundColor()));
-				if (s.getBackgroundColor() != null) {
-					spec.append(" bgColor:").append(toHex(s.getBackgroundColor()));
+		for (Map.Entry<Byte, SyntaxStyle> entry : theme.getTokenStyles()
+			.entrySet()) {
+			byte key = entry.getKey();
+			SyntaxStyle style = entry.getValue();
+			if (style == null) {
+				continue;
+			}
+			String propName = foldKeyToProperty(key);
+			if (propName == null) {
+				propName = tokenIdToProperty(key);
+			}
+			if (propName != null && !hasUserOverride(propName)) {
+				String spec = formatStyleSpec(style);
+				if (spec != null && !spec.isEmpty()) {
+					jEdit.setTemporaryProperty(propName, spec);
 				}
-				if (s.getFont() != null) {
-					if (s.getFont().isBold())
-						spec.append(" style:b");
-					if (s.getFont().isItalic())
-						spec.append(" style:i");
-				}
-				jEdit.setTemporaryProperty(propName, spec.toString());
 			}
 		}
 
 		Color highlight = resolveStatusHighlight(theme);
 		if (highlight != null) {
 			setTemporaryIfNotOverridden("view.status.highlight", toHex(highlight));
+		}
+	}
+
+	private static String formatStyleSpec(SyntaxStyle s) {
+		StringBuilder spec = new StringBuilder();
+		if (s.getForegroundColor() != null) {
+			spec.append("color:")
+				.append(toHex(s.getForegroundColor()));
+		}
+		if (s.getBackgroundColor() != null) {
+			if (spec.length() > 0)
+				spec.append(' ');
+			spec.append("bgColor:")
+				.append(toHex(s.getBackgroundColor()));
+		}
+		if (s.getFont() != null) {
+			StringBuilder flags = new StringBuilder();
+			if (s.getFont()
+				.isBold())
+				flags.append('b');
+			if (s.getFont()
+				.isItalic())
+				flags.append('i');
+			if (flags.length() > 0) {
+				if (spec.length() > 0)
+					spec.append(' ');
+				spec.append("style:")
+					.append(flags);
+			}
+		}
+		return spec.toString();
+	}
+
+	private static String foldKeyToProperty(byte key) {
+		switch (key) {
+		case EditorTheme.FOLD_LINE_0:
+			return "view.style.foldLine.0";
+		case EditorTheme.FOLD_LINE_1:
+			return "view.style.foldLine.1";
+		case EditorTheme.FOLD_LINE_2:
+			return "view.style.foldLine.2";
+		case EditorTheme.FOLD_LINE_3:
+			return "view.style.foldLine.3";
+		default:
+			return null;
 		}
 	}
 
@@ -351,8 +395,10 @@ public final class EditorThemeManager {
 	}
 
 	public static EditorTheme loadThemeFromProperties(Properties props, String baseFontFamily, int fontSize) {
-		String name = props.getProperty("name", "Unnamed Theme").trim();
-		boolean dark = Boolean.parseBoolean(props.getProperty("dark", "true").trim());
+		String name = props.getProperty("name", "Unnamed Theme")
+			.trim();
+		boolean dark = Boolean.parseBoolean(props.getProperty("dark", "true")
+			.trim());
 
 		Font baseFont = new Font(baseFontFamily, Font.PLAIN, fontSize);
 		EditorTheme.Builder builder = new EditorTheme.Builder(name).dark(dark);
@@ -401,19 +447,38 @@ public final class EditorThemeManager {
 		registerTokenStyle(builder, props, "style.markup", Token.MARKUP, baseFont);
 		registerTokenStyle(builder, props, "style.operator", Token.OPERATOR, baseFont);
 
+		for (int level = 0; level < 4; level++) {
+			registerFoldLineStyle(builder, props, "view.style.foldLine." + level, level, baseFont);
+		}
+
 		return builder.build();
 	}
 
 	private static void registerTokenStyle(EditorTheme.Builder builder, Properties props, String key, byte tokenId,
 			Font baseFont) {
-		String raw = props.getProperty(key);
+		SyntaxStyle style = parseSyntaxStyle(props.getProperty(key), baseFont);
+		if (style != null) {
+			builder.tokenStyle(tokenId, style);
+		}
+	}
+
+	private static void registerFoldLineStyle(EditorTheme.Builder builder, Properties props, String key, int level,
+			Font baseFont) {
+		SyntaxStyle style = parseSyntaxStyle(props.getProperty(key), baseFont);
+		if (style != null) {
+			builder.foldLineStyle(level, style);
+		}
+	}
+
+	private static SyntaxStyle parseSyntaxStyle(String raw, Font baseFont) {
 		if (raw == null || raw.isBlank()) {
-			return;
+			return null;
 		}
 		String[] parts = raw.split(",", -1);
 		Color fg = parts.length > 0 ? parseHexColor(parts[0]) : null;
 		Color bg = parts.length > 1 ? parseHexColor(parts[1]) : null;
-		String styleFlags = parts.length > 2 ? parts[2].trim().toLowerCase() : "";
+		String styleFlags = parts.length > 2 ? parts[2].trim()
+			.toLowerCase() : "";
 
 		int fontStyle = Font.PLAIN;
 		if (styleFlags.contains("b"))
@@ -422,8 +487,9 @@ public final class EditorThemeManager {
 			fontStyle |= Font.ITALIC;
 
 		if (fg != null) {
-			builder.tokenStyle(tokenId, new SyntaxStyle(fg, bg, baseFont.deriveFont(fontStyle)));
+			return new SyntaxStyle(fg, bg, baseFont.deriveFont(fontStyle));
 		}
+		return null;
 	}
 
 	private static Color parseHexColor(String hex) {
