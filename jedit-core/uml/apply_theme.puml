@@ -1,0 +1,73 @@
+@startuml
+autonumber
+skinparam sequenceMessageAlign center
+skinparam ResponseMessageBelowArrow true
+
+actor Utilisateur as User
+participant "TabbedOptionDialog" as Dialog
+participant "AppearanceOptionPane" as AppPane
+participant "EditorThemeManager" as ThemeMgr
+participant "SyntaxHiliteOptionPane\n(StyleTableModel)" as SynPane
+participant "jEdit" as jEditCore
+participant "View / TextArea" as ViewComp
+
+User -> Dialog : Clic sur "Appliquer" ou "OK"
+Dialog -> Dialog : ok(dispose)
+Dialog -> Dialog : saveGeometry(this, getName())
+
+loop pour chaque OptionPane op dans panes (si shownPanes.contains(op))
+    Dialog -> AppPane : save()
+    AppPane -> AppPane : _save()
+    AppPane -> AppPane : applySelectedTheme()
+
+    alt thème inchangé (resourcePath.equals(initialThemePath))
+        AppPane -> jEditCore : setProperty("options.theme.justApplied", false)
+    else nouveau thème sélectionné
+        AppPane -> AppPane : initialThemePath = resourcePath
+        AppPane -> jEditCore : setProperty("options.theme.selected", resourcePath)
+        AppPane -> jEditCore : setProperty("options.theme.justApplied", true)
+        AppPane -> ThemeMgr : loadThemeFromClasspath(resourcePath, fontFamily, fontSize)
+        ThemeMgr --> AppPane : theme : EditorTheme
+        AppPane -> ThemeMgr : applyTheme(theme, true)
+        AppPane -> ThemeMgr : applyResolvedStylesToJEdit(theme, true)
+        ThemeMgr -> jEditCore : setProperty("view.style.*", ...)
+        AppPane -> ViewComp : invokeLater -> repaint()
+    end
+
+    Dialog -> SynPane : save()
+    SynPane -> SynPane : _save()
+    SynPane -> SynPane : styleModel.save()
+    alt options.theme.justApplied == true
+        SynPane --> SynPane : return (évite d'écraser le thème)
+    else options.theme.justApplied == false
+        SynPane -> jEditCore : setProperty(ch.property, style) [modifications / overrides]
+    end
+end
+
+Dialog -> ThemeMgr : getCurrentTheme()
+ThemeMgr --> Dialog : activeTheme
+alt activeTheme != null && options.theme.justApplied == true
+    Dialog -> ThemeMgr : applyResolvedStylesToJEdit(activeTheme, true)
+    ThemeMgr -> jEditCore : setProperty("view.style.*", ...)
+end
+Dialog -> jEditCore : setProperty("options.theme.justApplied", false)
+
+Dialog -> jEditCore : propertiesChanged()
+Dialog -> jEditCore : saveSettings()
+
+Dialog -> Dialog : rebuildExistingPanes()
+loop pour chaque OptionPane dans panes (ex: OptionGroupPane)
+    Dialog -> Dialog : instancier newPane
+    Dialog -> Dialog : newPane.init()
+    note right of Dialog
+      Si SyntaxHiliteOptionPane est recréé
+      ou affiché, StyleTableModel relit
+      les propriétés jEdit à jour
+    end note
+    Dialog -> Dialog : tabs.setComponentAt(...) / revalidate() / repaint()
+end
+
+alt dispose == true
+    Dialog -> Dialog : dispose()
+end
+@enduml

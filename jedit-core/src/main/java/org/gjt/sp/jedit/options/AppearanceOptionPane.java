@@ -348,7 +348,6 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 	// {{{ _save() method
 	@Override
 	protected void _save() {
-		System.err.println("AppearanceOptionPane _save");
 		if (lnfChanged) {
 			String lf = lfs[lookAndFeel.getSelectedIndex()].getClassName();
 			jEdit.setProperty("lookAndFeel", lf);
@@ -472,9 +471,6 @@ public class AppearanceOptionPane extends AbstractOptionPane implements ItemList
 		EditorTheme theme = EditorThemeManager.loadThemeFromClasspath(resourcePath, fontFamily, fontSize);
 		EditorThemeManager.applyTheme(theme, true);
 		EditorThemeManager.applyResolvedStylesToJEdit(theme, true);
-
-		System.err
-			.println("[TRACE] after applyResolvedStylesToJEdit keyword1=" + jEdit.getProperty("view.style.keyword1"));
 
 		SwingUtilities.invokeLater(() -> {
 			View[] views = jEdit.getViews();

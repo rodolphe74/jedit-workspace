@@ -232,7 +232,6 @@ public final class EditorThemeManager {
 				continue;
 
 			String propName = foldKeyToProperty(key);
-			System.err.println(propName);
 			if (propName == null) {
 				propName = tokenIdToProperty(key);
 			}
@@ -586,11 +585,6 @@ public final class EditorThemeManager {
 	// RCO : applique exactement le même mapping de styles que
 	// SyntaxHiliteOptionPane
 	public static void applyResolvedStylesToJEdit(EditorTheme theme, boolean clearUserOverrides) {
-		
-		// 1. Dans AppearanceOptionPane.applySelectedTheme() après applyResolvedStylesToJEdit :
-		System.err.println("[TRACE] after applyResolvedStylesToJEdit keyword1=" + jEdit.getProperty("view.style.keyword1"));
-
-
 		
 		if (theme == null)
 			return;

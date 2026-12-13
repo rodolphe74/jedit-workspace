@@ -204,9 +204,6 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 		}
 		jEdit.setBooleanProperty("options.theme.justApplied", false);
 
-		// Trace placée après op.save() et après l'éventuelle réapplication du thème
-		System.err.println("[TRACE] after panes save keyword1=" + jEdit.getProperty("view.style.keyword1"));
-
 		/* This will fire the PROPERTIES_CHANGED event */
 		jEdit.propertiesChanged();
 
@@ -215,8 +212,6 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 
 		// Reconstruire les panneaux déjà instanciés à partir des propriétés à jour
 		rebuildExistingPanes();
-
-		System.err.println("[TRACE] after rebuildExistingPanes keyword1=" + jEdit.getProperty("view.style.keyword1"));
 
 		if (getRootPane() != null) {
 			SwingUtilities.updateComponentTreeUI(getRootPane());
@@ -264,7 +259,6 @@ public class TabbedOptionDialog extends EnhancedDialog implements ActionListener
 				}
 
 				newPane.init();
-				System.err.println(newPane);
 
 				panes.set(i, newPane);
 				shownPanes.remove(oldPane);

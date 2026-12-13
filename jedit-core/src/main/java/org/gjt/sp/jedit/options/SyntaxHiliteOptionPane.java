@@ -95,7 +95,6 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane {
 	@Override
 	protected void _save() {
 		styleModel.save();
-		System.err.println("SyntaxHiliteOptionPane _save");
 	} // }}}
 
 	// }}}
@@ -106,11 +105,6 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane {
 
 	// {{{ createStyleTableScroller() method
 	private JScrollPane createStyleTableScroller() {
-		
-		// 3. Dans SyntaxHiliteOptionPane.createStyleTableScroller() avant styleModel = createStyleTableModel() :
-		System.err.println("[TRACE] before new StyleTableModel() keyword1=" + jEdit.getProperty("view.style.keyword1"));
-
-		
 		styleModel = createStyleTableModel();
 		styleTable = new JTable(styleModel);
 		styleTable.setRowHeight(GenericGUIUtilities.defaultRowHeight());
@@ -190,10 +184,6 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane {
 		//{{{ StyleTableModel constructor
 		StyleTableModel()
 		{
-
-			// 4. Dans SyntaxHiliteOptionPane.StyleTableModel() constructeur :
-			System.err.println("[TRACE] StyleTableModel() init, keyword1 prop=" + jEdit.getProperty("view.style.keyword1"));
-			
 			styleChoices = new Vector<StyleChoice>(Token.ID_COUNT + 4);
 			// start at 1 not 0 to skip Token.NULL
 			for(int i = 1; i < Token.ID_COUNT; i++)
@@ -279,7 +269,6 @@ public class SyntaxHiliteOptionPane extends AbstractOptionPane {
 				ch.style = new SyntaxStyle(themeStyle.getForegroundColor(), themeStyle.getBackgroundColor(),
 						mergedFont);
 			} else {
-				System.err.println(ch + ";" + ch.property);
 				ch.style = SyntaxUtilities.parseStyle(jEdit.getProperty(ch.property), originalFont.getFamily(),
 						originalFont.getSize(), true);
 			}
