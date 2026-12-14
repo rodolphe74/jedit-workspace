@@ -1,12 +1,13 @@
-plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.activate=defer
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.activate=startup
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.name=POV-Ray
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.author=Rodolphe
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.version=0.1.0
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.description=Lance un rendu POV-Ray sur le fichier courant.
-plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render povray-complete
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
 
 povray-render.label=Rendu POV-Ray
+povray-complete.label=Complete
 
 # options
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray

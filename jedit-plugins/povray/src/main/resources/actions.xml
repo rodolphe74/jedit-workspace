@@ -1,5 +1,10 @@
 <!DOCTYPE ACTIONS SYSTEM "actions.dtd">
 <ACTIONS>
+	<ACTION NAME="povray-complete">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.PovrayPlugin.complete(view);
+		</CODE>
+	</ACTION>
 	<ACTION NAME="povray-render">
 		<CODE>
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);
