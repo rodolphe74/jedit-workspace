@@ -3,6 +3,7 @@ package org.rodoco.jedit.plugins.povray;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -57,8 +58,8 @@ public class PovrayRenderService {
 		ToolBinaries binaries = PovrayConfig.load();
 		String povrayExecutable = resolveExecutable(binaries);
 		List<String> rawUserArgs = parseArgs(binaries != null ? binaries.povrayArgs() : null);
-		List<String> includeDirs = PovrayConfig.parseIncludePaths(
-				binaries != null ? binaries.povrayIncludePaths() : null);
+		List<String> includeDirs = PovrayConfig
+			.parseIncludePaths(binaries != null ? binaries.povrayIncludePaths() : null);
 
 		Path defaultOutput = buildDefaultSceneOutputPath(absSceneFile, effectiveWorkDir);
 
@@ -70,8 +71,32 @@ public class PovrayRenderService {
 		List<String> resolvedUserArgs = replacePlaceholders(rawUserArgs, absSceneFile, defaultOutput);
 		Path expectedOutput = resolveExpectedOutputPath(effectiveWorkDir, resolvedUserArgs, defaultOutput);
 
-		List<String> command = buildCommand(povrayExecutable, absSceneFile, defaultOutput, resolvedUserArgs,
-				includeDirs, usesScenePlaceholder, usesOutputPlaceholder);
+		Path logDir = (expectedOutput != null && expectedOutput.getParent() != null) ? expectedOutput.getParent()
+				: effectiveWorkDir;
+
+		String exeName = Path.of(povrayExecutable)
+			.getFileName()
+			.toString()
+			.toLowerCase(Locale.ROOT);
+		boolean isWindowsGuiEngine = WINDOWS && exeName.startsWith("pvengine");
+
+		String sceneLogFileName = null;
+		List<String> effectiveUserArgs = resolvedUserArgs;
+		Path primaryLogFile = null;
+		Path secondaryLogFile = null;
+
+		if (isWindowsGuiEngine) {
+			effectiveUserArgs = stripExistingAllFileArgs(resolvedUserArgs);
+			sceneLogFileName = buildSceneLogFileName(absSceneFile);
+			primaryLogFile = logDir.resolve(sceneLogFileName);
+			secondaryLogFile = effectiveWorkDir.resolve(sceneLogFileName);
+		}
+
+		final Path logToTail = primaryLogFile;
+		final Path fallbackWorkDirLog = secondaryLogFile;
+
+		List<String> command = buildCommand(povrayExecutable, absSceneFile, defaultOutput, expectedOutput,
+				effectiveUserArgs, includeDirs, usesScenePlaceholder, usesOutputPlaceholder, sceneLogFileName);
 
 		Log.log(Log.MESSAGE, this,
 				"Lancement du rendu POV-Ray dans " + effectiveWorkDir + " : " + String.join(" ", command));
@@ -82,23 +107,79 @@ public class PovrayRenderService {
 
 		Process process = pb.start();
 		StringBuilder outputLog = new StringBuilder();
+		Object logLock = new Object();
 
-		try (BufferedReader reader = new BufferedReader(
-				new InputStreamReader(process.getInputStream(), effectiveCharset))) {
-			String line;
-			while ((line = reader.readLine()) != null) {
+		Consumer<String> recordLine = line -> {
+			synchronized (logLock) {
 				outputLog.append(line)
 					.append(System.lineSeparator());
-				if (onOutputLine != null) {
-					onOutputLine.accept(line);
-				}
 			}
+			if (onOutputLine != null) {
+				onOutputLine.accept(line);
+			}
+		};
+
+		Thread streamReader = new Thread(() -> {
+			try (BufferedReader reader = new BufferedReader(
+					new InputStreamReader(process.getInputStream(), effectiveCharset))) {
+				String line;
+				while ((line = reader.readLine()) != null) {
+					recordLine.accept(line);
+				}
+			} catch (IOException ignored) {
+			}
+		}, "povray-stdout-reader");
+		streamReader.setDaemon(true);
+		streamReader.start();
+
+		Thread logTailer = null;
+		if (isWindowsGuiEngine && logToTail != null) {
+			logTailer = new Thread(
+					() -> tailLogFile(process, logToTail, fallbackWorkDirLog, effectiveCharset, recordLine),
+					"povray-win-log-tailer");
+			logTailer.setDaemon(true);
+			logTailer.start();
 		}
 
 		int exitCode = process.waitFor();
+		streamReader.join(2000);
+		if (logTailer != null) {
+			logTailer.join(2000);
+		}
+		if (isWindowsGuiEngine) {
+			Path actualLog = resolveExistingLogPath(logToTail, fallbackWorkDirLog);
+			if (actualLog != null) {
+				readRemainingLines(actualLog, effectiveCharset, 0L, recordLine);
+			}
+		}
+
+		String finalOutput;
+		synchronized (logLock) {
+			finalOutput = outputLog.toString();
+		}
 		Path producedImage = (expectedOutput != null && Files.isRegularFile(expectedOutput)) ? expectedOutput : null;
 
-		return new RenderResult(exitCode, producedImage, outputLog.toString());
+		return new RenderResult(exitCode, producedImage, finalOutput);
+	}
+
+	private static String buildSceneLogFileName(Path absSceneFile) {
+		String fileName = absSceneFile.getFileName()
+			.toString();
+		int dot = fileName.lastIndexOf('.');
+		String baseName = (dot > 0) ? fileName.substring(0, dot) : fileName;
+		return baseName + ".log";
+	}
+
+	private static List<String> stripExistingAllFileArgs(List<String> args) {
+		List<String> filtered = new ArrayList<>(args.size());
+		for (String arg : args) {
+			String lower = arg.toLowerCase(Locale.ROOT);
+			if (lower.startsWith("+ga") || lower.startsWith("-ga") || lower.startsWith("all_file=")) {
+				continue;
+			}
+			filtered.add(arg);
+		}
+		return filtered;
 	}
 
 	private Path resolveWorkDir(Path absSceneFile, Path workDir) {
@@ -106,18 +187,23 @@ public class PovrayRenderService {
 			return workDir.toAbsolutePath();
 		}
 		Path parent = absSceneFile.getParent();
-		return (parent != null) ? parent : Path.of(".").toAbsolutePath();
+		return (parent != null) ? parent
+				: Path.of(".")
+					.toAbsolutePath();
 	}
 
 	private String resolveExecutable(ToolBinaries binaries) {
-		if (binaries != null && binaries.povray() != null && !binaries.povray().isBlank()) {
-			return stripSurroundingQuotes(binaries.povray().trim());
+		if (binaries != null && binaries.povray() != null && !binaries.povray()
+			.isBlank()) {
+			return stripSurroundingQuotes(binaries.povray()
+				.trim());
 		}
 		return WINDOWS ? "pvengine64.exe" : "povray";
 	}
 
 	private static Path buildDefaultSceneOutputPath(Path absSceneFile, Path workDir) {
-		String fileName = absSceneFile.getFileName().toString();
+		String fileName = absSceneFile.getFileName()
+			.toString();
 		int dot = fileName.lastIndexOf('.');
 		String baseName = (dot > 0) ? fileName.substring(0, dot) : fileName;
 		return workDir.resolve(baseName + ".png");
@@ -135,12 +221,16 @@ public class PovrayRenderService {
 		return resolved;
 	}
 
-	private List<String> buildCommand(String executable, Path absSceneFile, Path defaultOutput, List<String> userArgs,
-			List<String> includeDirs, boolean usesScenePlaceholder, boolean usesOutputPlaceholder) {
+	private List<String> buildCommand(String executable, Path absSceneFile, Path defaultOutput, Path expectedOutput,
+			List<String> userArgs, List<String> includeDirs, boolean usesScenePlaceholder,
+			boolean usesOutputPlaceholder, String sceneLogFileName) {
 		List<String> cmd = new ArrayList<>();
 		cmd.add(executable);
 
-		String exeName = Path.of(executable).getFileName().toString().toLowerCase(Locale.ROOT);
+		String exeName = Path.of(executable)
+			.getFileName()
+			.toString()
+			.toLowerCase(Locale.ROOT);
 		boolean isWindowsGuiEngine = WINDOWS && exeName.startsWith("pvengine");
 
 		if (isWindowsGuiEngine) {
@@ -158,12 +248,17 @@ public class PovrayRenderService {
 
 		cmd.addAll(userArgs);
 
+		if (sceneLogFileName != null && !sceneLogFileName.isBlank()) {
+			cmd.add("+GA" + sceneLogFileName);
+		}
+
 		if (!usesScenePlaceholder && !hasInputFileArg(userArgs)) {
 			cmd.add(absSceneFile.toString());
 		}
 
 		if (!usesOutputPlaceholder && !hasOutputFileArg(userArgs)) {
-			cmd.add("+O" + defaultOutput.toString());
+			Path targetOutput = (expectedOutput != null) ? expectedOutput : defaultOutput;
+			cmd.add("+O" + targetOutput.toString());
 		}
 
 		if (!hasDisplayArg(userArgs)) {
@@ -171,6 +266,69 @@ public class PovrayRenderService {
 		}
 
 		return cmd;
+	}
+
+	private static Path resolveExistingLogPath(Path primary, Path secondary) {
+		if (primary != null && Files.isRegularFile(primary)) {
+			return primary;
+		}
+		if (secondary != null && Files.isRegularFile(secondary)) {
+			return secondary;
+		}
+		return null;
+	}
+
+	private static void tailLogFile(Process process, Path primaryLog, Path secondaryLog, Charset charset,
+			Consumer<String> recordLine) {
+		long offset = 0L;
+		while (true) {
+			Path currentLog = resolveExistingLogPath(primaryLog, secondaryLog);
+			if (currentLog != null) {
+				offset = readRemainingLines(currentLog, charset, offset, recordLine);
+			}
+			if (!process.isAlive()) {
+				break;
+			}
+			try {
+				Thread.sleep(150L);
+			} catch (InterruptedException ie) {
+				Thread.currentThread()
+					.interrupt();
+				break;
+			}
+		}
+	}
+
+	private static long readRemainingLines(Path logFile, Charset charset, long startOffset,
+			Consumer<String> recordLine) {
+		if (!Files.isRegularFile(logFile)) {
+			return startOffset;
+		}
+		try (RandomAccessFile raf = new RandomAccessFile(logFile.toFile(), "r")) {
+			long len = raf.length();
+			if (len < startOffset) {
+				startOffset = 0L;
+			}
+			if (len == startOffset) {
+				return startOffset;
+			}
+			raf.seek(startOffset);
+			byte[] buffer = new byte[(int) (len - startOffset)];
+			raf.readFully(buffer);
+			String chunk = new String(buffer, charset).replace("\r\n", "\n")
+				.replace('\r', '\n');
+			int lastNewline = chunk.lastIndexOf('\n');
+			if (lastNewline < 0) {
+				return startOffset;
+			}
+			String completePart = chunk.substring(0, lastNewline);
+			for (String line : completePart.split("\n", -1)) {
+				recordLine.accept(line);
+			}
+			return startOffset + completePart.getBytes(charset).length + 1L;
+		} catch (IOException ignored) {
+			return startOffset;
+		}
 	}
 
 	private Path resolveExpectedOutputPath(Path workDir, List<String> userArgs, Path defaultOutput) {
