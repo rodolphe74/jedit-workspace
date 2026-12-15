@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import javax.swing.AbstractButton;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -18,8 +20,8 @@ import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
 
 import org.gjt.sp.jedit.View;
-import org.gjt.sp.jedit.buffer.JEditBuffer;
 import org.gjt.sp.jedit.jEdit;
+import org.gjt.sp.jedit.buffer.JEditBuffer;
 import org.gjt.sp.jedit.textarea.JEditTextArea;
 import org.gjt.sp.util.Log;
 import org.rodoco.jedit.plugins.povray.completion.PovraySnippets;
@@ -30,6 +32,8 @@ public final class PovraySnippetsMenuFactory {
 	public static final String MENU_NAME = "povray-snippets-menu";
 	private static final String SYNC_LISTENER_PROP = "povray.snippets.sync.installed";
 	private static final String SUBMENU_SYNC_LISTENER_PROP = "povray.snippets.submenu.sync.installed";
+	private static final String SORT_KEY_PROP = "povray.sort.key";
+	private static final Pattern TWO_CHAR_PREFIX_PATTERN = Pattern.compile("^([0-9A-Za-z]{2})\\s*-+\\s*(.*)$");
 
 	private PovraySnippetsMenuFactory() {
 	}
@@ -46,17 +50,26 @@ public final class PovraySnippetsMenuFactory {
 			return rootMenu;
 		}
 
-		Map<String, JMenu> submenuCache = new LinkedHashMap<>();
-		List<JMenu> topLevelMenus = new ArrayList<>();
-		int addedCount = 0;
-
+		List<SnippetEntry> prepared = new ArrayList<>();
 		for (SnippetEntry entry : entries) {
-			if (entry == null) {
+			if (entry == null || isImageAsset(entry)) {
 				continue;
 			}
+			prepared.add(entry);
+		}
 
+		prepared.sort(Comparator
+				.comparing((SnippetEntry e) -> buildCategorySortKey(e.getCategory()), String.CASE_INSENSITIVE_ORDER)
+				.thenComparing((SnippetEntry e) -> extractEntrySortKey(e), String.CASE_INSENSITIVE_ORDER));
+
+		Map<String, JMenu> submenuCache = new LinkedHashMap<>();
+		List<JMenu> topLevelMenus = new ArrayList<>();
+		Map<JMenu, List<JMenu>> childMenusByParent = new LinkedHashMap<>();
+		int addedCount = 0;
+
+		for (SnippetEntry entry : prepared) {
 			String cleanCategory = normalizeCategoryPath(entry.getCategory());
-			JMenu parent = getOrCreateSubMenu(rootMenu, submenuCache, topLevelMenus, cleanCategory);
+			JMenu parent = getOrCreateSubMenu(rootMenu, submenuCache, topLevelMenus, childMenusByParent, cleanCategory);
 
 			if (isSeparatorEntry(entry)) {
 				addCleanSeparator(parent);
@@ -70,41 +83,69 @@ public final class PovraySnippetsMenuFactory {
 			addedCount++;
 		}
 
-		sortAndAttachTopLevelMenus(rootMenu, topLevelMenus);
+		sortMenusList(topLevelMenus);
+		for (JMenu topMenu : topLevelMenus) {
+			rootMenu.add(topMenu);
+		}
+
+		for (Map.Entry<JMenu, List<JMenu>> mapEntry : childMenusByParent.entrySet()) {
+			JMenu parentMenu = mapEntry.getKey();
+			List<JMenu> children = mapEntry.getValue();
+			sortMenusList(children);
+			for (JMenu child : children) {
+				parentMenu.add(child);
+			}
+		}
 
 		Log.log(Log.DEBUG, PovraySnippetsMenuFactory.class,
 				"buildSnippetsMenu: " + addedCount + " snippets, " + submenuCache.size() + " submenus");
 		return rootMenu;
 	}
 
-	private static void sortAndAttachTopLevelMenus(JMenu rootMenu, List<JMenu> topLevelMenus) {
-		if (topLevelMenus.isEmpty()) {
+	private static void sortMenusList(List<JMenu> menus) {
+		if (menus == null || menus.size() <= 1) {
 			return;
 		}
-		topLevelMenus.sort(Comparator.comparing(menu -> {
-			Object sortKey = menu.getClientProperty("povray.sort.key");
+		menus.sort(Comparator.comparing(menu -> {
+			Object sortKey = menu.getClientProperty(SORT_KEY_PROP);
 			return sortKey != null ? sortKey.toString() : "";
 		}, String.CASE_INSENSITIVE_ORDER));
-		for (JMenu topMenu : topLevelMenus) {
-			rootMenu.add(topMenu);
-		}
 	}
 
-	private static String extractCategorySortKey(String rawPart) {
-		if (rawPart == null) {
+	private static String buildCategorySortKey(String rawCategory) {
+		String normalized = normalizeCategoryPath(rawCategory);
+		if (normalized.isBlank()) {
 			return "";
 		}
+		String[] parts = normalized.split("/");
+		StringBuilder sb = new StringBuilder();
+		for (String part : parts) {
+			String trimmed = part.trim();
+			if (trimmed.isEmpty()) {
+				continue;
+			}
+			if (sb.length() > 0) {
+				sb.append('/');
+			}
+			sb.append(extractTwoCharSortKey(trimmed));
+		}
+		return sb.toString();
+	}
+
+	private static String extractTwoCharSortKey(String rawPart) {
+		if (rawPart == null) {
+			return "~";
+		}
 		String trimmed = rawPart.trim();
+		Matcher matcher = TWO_CHAR_PREFIX_PATTERN.matcher(trimmed);
+		if (matcher.matches()) {
+			return matcher.group(1);
+		}
 		if (trimmed.length() >= 2 && Character.isLetterOrDigit(trimmed.charAt(0))
 				&& Character.isLetterOrDigit(trimmed.charAt(1))) {
 			return trimmed.substring(0, 2);
 		}
-		int dashIdx = trimmed.indexOf(" - ");
-		if (dashIdx > 0) {
-			return trimmed.substring(0, dashIdx)
-				.trim();
-		}
-		return trimmed;
+		return "~" + trimmed;
 	}
 
 	private static String stripCategoryCodePrefix(String rawPart) {
@@ -112,11 +153,41 @@ public final class PovraySnippetsMenuFactory {
 			return "";
 		}
 		String trimmed = rawPart.trim();
+		Matcher matcher = TWO_CHAR_PREFIX_PATTERN.matcher(trimmed);
+		if (matcher.matches()) {
+			String remainder = matcher.group(2).trim();
+			return remainder.isBlank() ? trimmed : remainder;
+		}
 		String cleaned = trimmed.replaceFirst("^[0-9A-Za-z]{2}\\s*-+\\s*", "");
 		return cleaned.isBlank() ? trimmed : cleaned;
 	}
 
+	private static String stripTxtExtension(String text) {
+		if (text == null) {
+			return "";
+		}
+		String trimmed = text.trim();
+		if (trimmed.toLowerCase(Locale.ROOT).endsWith(".txt")) {
+			return trimmed.substring(0, trimmed.length() - 4).trim();
+		}
+		return trimmed;
+	}
+
+	private static boolean isImageAsset(SnippetEntry entry) {
+		String label = entry.getLabel();
+		if (label == null) {
+			return false;
+		}
+		String lower = label.trim().toLowerCase(Locale.ROOT);
+		return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".gif")
+				|| lower.endsWith(".bmp");
+	}
+
 	private static boolean isSeparatorEntry(SnippetEntry entry) {
+		String cleanedLabel = stripCategoryCodePrefix(stripTxtExtension(safeString(entry.getLabel())));
+		if (cleanedLabel.isEmpty() || cleanedLabel.matches("^[-=*_\\s]+$")) {
+			return true;
+		}
 		String label = entry.getLabel();
 		if (label != null) {
 			String trimmed = label.trim();
@@ -288,10 +359,8 @@ public final class PovraySnippetsMenuFactory {
 			if (comp instanceof JMenuItem item) {
 				String text = item.getText();
 				String action = item.getActionCommand();
-				if ((text != null && text.toLowerCase()
-					.contains("rendu")) || (action != null
-							&& action.toLowerCase()
-								.contains("render"))) {
+				if ((text != null && text.toLowerCase(Locale.ROOT).contains("rendu"))
+						|| (action != null && action.toLowerCase(Locale.ROOT).contains("render"))) {
 					return i;
 				}
 			}
@@ -308,8 +377,7 @@ public final class PovraySnippetsMenuFactory {
 		}
 		for (int i = 0; i < menuBar.getMenuCount(); i++) {
 			JMenu menu = menuBar.getMenu(i);
-			if (menu != null && menu.getText() != null && menu.getText()
-				.equalsIgnoreCase("Plugins")) {
+			if (menu != null && menu.getText() != null && menu.getText().equalsIgnoreCase("Plugins")) {
 				return menu;
 			}
 		}
@@ -329,13 +397,12 @@ public final class PovraySnippetsMenuFactory {
 			if (comp instanceof JMenu subMenu) {
 				String text = subMenu.getText();
 				String name = subMenu.getName();
-				if ("POV-Ray".equalsIgnoreCase(text) || (text != null && text.toLowerCase()
-					.contains("pov-ray")) || (text != null
-							&& text.toLowerCase()
-								.contains("povray"))
+				if ("POV-Ray".equalsIgnoreCase(text)
+						|| (text != null && text.toLowerCase(Locale.ROOT).contains("pov-ray"))
+						|| (text != null && text.toLowerCase(Locale.ROOT).contains("povray"))
 						|| (expectedLabel != null && expectedLabel.equals(text))
-						|| (expectedName != null && expectedName.equals(text)) || (name != null && name.toLowerCase()
-							.contains("povray"))) {
+						|| (expectedName != null && expectedName.equals(text))
+						|| (name != null && name.toLowerCase(Locale.ROOT).contains("povray"))) {
 					return subMenu;
 				}
 			}
@@ -392,9 +459,7 @@ public final class PovraySnippetsMenuFactory {
 		if (rawCategory == null || rawCategory.isBlank()) {
 			return "";
 		}
-		String path = rawCategory.trim()
-			.replace(" > ", "/")
-			.replace('\\', '/');
+		String path = rawCategory.trim().replace(" > ", "/").replace('\\', '/');
 		while (path.startsWith("/")) {
 			path = path.substring(1);
 		}
@@ -404,15 +469,14 @@ public final class PovraySnippetsMenuFactory {
 		if ("General".equalsIgnoreCase(path) || "Insert Menu".equalsIgnoreCase(path)) {
 			return "";
 		}
-		if (path.toLowerCase()
-			.startsWith("insert menu/")) {
+		if (path.toLowerCase(Locale.ROOT).startsWith("insert menu/")) {
 			path = path.substring("insert menu/".length());
 		}
 		return path;
 	}
 
 	private static JMenu getOrCreateSubMenu(JMenu root, Map<String, JMenu> cache, List<JMenu> topLevelMenus,
-			String categoryPath) {
+			Map<JMenu, List<JMenu>> childMenusByParent, String categoryPath) {
 		if (categoryPath == null || categoryPath.isBlank()) {
 			return root;
 		}
@@ -433,13 +497,13 @@ public final class PovraySnippetsMenuFactory {
 			String key = keyBuilder.toString();
 			JMenu next = cache.get(key);
 			if (next == null) {
-				String menuTitle = isTopLevel ? stripCategoryCodePrefix(trimmed) : trimmed;
+				String menuTitle = stripCategoryCodePrefix(trimmed);
 				next = new JMenu(menuTitle);
+				next.putClientProperty(SORT_KEY_PROP, extractTwoCharSortKey(trimmed));
 				if (isTopLevel) {
-					next.putClientProperty("povray.sort.key", extractCategorySortKey(trimmed));
 					topLevelMenus.add(next);
 				} else {
-					current.add(next);
+					childMenusByParent.computeIfAbsent(current, k -> new ArrayList<>()).add(next);
 				}
 				cache.put(key, next);
 			}
@@ -453,11 +517,30 @@ public final class PovraySnippetsMenuFactory {
 		if (rawLabel == null || rawLabel.isBlank()) {
 			return "(Sans nom)";
 		}
-		return rawLabel.trim();
+		String withoutExt = stripTxtExtension(rawLabel);
+		String cleaned = stripCategoryCodePrefix(withoutExt);
+		return cleaned.isBlank() ? withoutExt : cleaned;
+	}
+
+	private static String extractEntrySortKey(SnippetEntry entry) {
+		if (entry == null) {
+			return "~";
+		}
+		String source = entry.getEntryName();
+		if (source != null && !source.isBlank()) {
+			String normalized = source.replace('\\', '/');
+			int slash = normalized.lastIndexOf('/');
+			String fileName = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+			return extractTwoCharSortKey(stripTxtExtension(fileName));
+		}
+		return extractTwoCharSortKey(stripTxtExtension(safeString(entry.getLabel())));
 	}
 
 	private static String normalizeNewlines(String text) {
-		return text.replace("\r\n", "\n")
-			.replace('\r', '\n');
+		return text.replace("\r\n", "\n").replace('\r', '\n');
+	}
+
+	private static String safeString(String s) {
+		return s == null ? "" : s;
 	}
 }
