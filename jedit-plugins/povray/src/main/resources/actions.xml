@@ -5,6 +5,11 @@
 			org.rodoco.jedit.plugins.povray.PovrayPlugin.complete(view);
 		</CODE>
 	</ACTION>
+	<ACTION NAME="povray-format">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.PovrayActions.formatCurrentBuffer(view);
+		</CODE>
+	</ACTION>
 	<ACTION NAME="povray-render">
 		<CODE>
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);

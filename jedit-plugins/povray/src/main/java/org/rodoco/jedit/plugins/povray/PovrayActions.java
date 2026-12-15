@@ -49,43 +49,41 @@ public final class PovrayActions {
 		}
 
 		Charset charset = resolveCharset(buffer.getStringProperty("encoding"));
-		view.getStatus()
-			.setMessageAndClear("Rendu POV-Ray en cours : " + sceneFile.getFileName());
+		view.getStatus().setMessageAndClear("Rendu POV-Ray en cours : " + sceneFile.getFileName());
 
 		RENDER_SERVICE.renderAsync(sceneFile, sceneFile.getParent(), charset, line -> {
 			Log.log(Log.MESSAGE, PovrayActions.class, "[POV-Ray] " + line);
-		})
-			.whenComplete((result, throwable) -> SwingUtilities.invokeLater(() -> {
-				if (throwable != null) {
-					String message = throwable.getCause() != null ? throwable.getCause()
-						.getMessage() : throwable.getMessage();
-					view.getStatus()
-						.setMessageAndClear("Erreur rendu POV-Ray");
-					JOptionPane.showMessageDialog(view, "Erreur lors du lancement de POV-Ray :\n" + message, "POV-Ray",
-							JOptionPane.ERROR_MESSAGE);
-					return;
-				}
+		}).whenComplete((result, throwable) -> SwingUtilities.invokeLater(() -> {
+			if (throwable != null) {
+				String message = throwable.getCause() != null ? throwable.getCause().getMessage()
+						: throwable.getMessage();
+				view.getStatus().setMessageAndClear("Erreur rendu POV-Ray");
+				JOptionPane.showMessageDialog(view, "Erreur lors du lancement de POV-Ray :\n" + message, "POV-Ray",
+						JOptionPane.ERROR_MESSAGE);
+				return;
+			}
 
-				if (result.isSuccess()) {
-					if (dwm != null) {
-						dwm.hideDockableWindow(LOG_VIEWER_DOCKABLE);
-					}
-					String outInfo = result.outputImage() != null ? " → " + result.outputImage()
-						.getFileName() : "";
-					view.getStatus()
-						.setMessageAndClear("Rendu POV-Ray terminé" + outInfo);
-					if (result.outputImage() != null) {
-						PovrayRenderPreviewDialog.showPreview(view, result.outputImage());
-					}
-				} else {
-					view.getStatus()
-						.setMessageAndClear("POV-Ray terminé avec code " + result.exitCode());
-					JOptionPane.showMessageDialog(view,
-							"POV-Ray a retourné le code de sortie " + result.exitCode()
-									+ ".\nConsultez le journal d'activité (Activity Log) pour le détail.",
-							"POV-Ray", JOptionPane.WARNING_MESSAGE);
+			if (result.isSuccess()) {
+				if (dwm != null) {
+					dwm.hideDockableWindow(LOG_VIEWER_DOCKABLE);
 				}
-			}));
+				String outInfo = result.outputImage() != null ? " → " + result.outputImage().getFileName() : "";
+				view.getStatus().setMessageAndClear("Rendu POV-Ray terminé" + outInfo);
+				if (result.outputImage() != null) {
+					PovrayRenderPreviewDialog.showPreview(view, result.outputImage());
+				}
+			} else {
+				view.getStatus().setMessageAndClear("POV-Ray terminé avec code " + result.exitCode());
+				JOptionPane.showMessageDialog(view,
+						"POV-Ray a retourné le code de sortie " + result.exitCode()
+								+ ".\nConsultez le journal d'activité (Activity Log) pour le détail.",
+						"POV-Ray", JOptionPane.WARNING_MESSAGE);
+			}
+		}));
+	}
+
+	public static void formatCurrentBuffer(View view) {
+		PovrayCodeFormatter.formatCurrentBuffer(view);
 	}
 
 	private static Charset resolveCharset(String encodingName) {
