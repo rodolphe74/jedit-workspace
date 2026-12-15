@@ -33,8 +33,8 @@ import org.rodoco.jedit.plugins.povray.completion.PovraySnippets.SnippetEntry;
 
 public class PovrayCompletionPopup {
 	private static final int MIN_AUTO_PREFIX_LENGTH = 2;
-	private static final int MAX_VISIBLE_MATCHES = 15;
-	private static final int MAX_SNIPPET_MATCHES = 8;
+	private static final int MAX_VISIBLE_MATCHES = 30;
+	private static final int MAX_SNIPPET_MATCHES = 30;
 	private static final int EXTRA_HORIZONTAL_GAP_PX = 16;
 	private static final int VERTICAL_GAP_PX = 2;
 

@@ -152,7 +152,8 @@ public final class PovraySnippets {
 						out.write(buf, 0, read);
 					}
 					String raw = out.toString(StandardCharsets.UTF_8);
-					return raw.replace("\r\n", "\n").replace('\r', '\n');
+					return raw.replace("\r\n", "\n")
+						.replace('\r', '\n');
 				}
 			}
 		} catch (IOException ex) {
@@ -196,5 +197,9 @@ public final class PovraySnippets {
 			result.add(s);
 		}
 		return result;
+	}
+
+	public static List<SnippetEntry> getAllEntries() {
+		return SNIPPETS;
 	}
 }
