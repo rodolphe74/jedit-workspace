@@ -306,6 +306,7 @@ public final class PovrayCodeFormatter {
 		private final String indentUnit;
 		private int indentLevel = 0;
 		private int braceDepth = 0;
+		private int directiveDepth = 0;
 		private boolean atLineStart = true;
 		private boolean needSpaceBefore = false;
 		private boolean inDirectiveLine = false;
@@ -318,6 +319,10 @@ public final class PovrayCodeFormatter {
 
 		private String getOutput() {
 			return out.toString();
+		}
+
+		private void syncIndentLevel() {
+			indentLevel = Math.max(0, braceDepth + directiveDepth);
 		}
 
 		private void format(List<Token> tokens) {
@@ -390,11 +395,10 @@ public final class PovrayCodeFormatter {
 			return out.length() == 0 || lastTokenType == TokenType.NL || lastTokenType == TokenType.BLANK_NL
 					|| lastTokenType == TokenType.LPAREN || lastTokenType == TokenType.LBRACK
 					|| lastTokenType == TokenType.LBRACE || lastTokenType == TokenType.LT
-					|| lastTokenType == TokenType.DOT || lastTokenType == TokenType.COMMA
-					|| lastTokenType == TokenType.SEMI || lastTokenType == TokenType.ASSIGN
-					|| lastTokenType == TokenType.CMP || lastTokenType == TokenType.PLUS
-					|| lastTokenType == TokenType.MINUS || lastTokenType == TokenType.STAR
-					|| lastTokenType == TokenType.SLASH || lastTokenType == TokenType.WORD;
+					|| lastTokenType == TokenType.COMMA || lastTokenType == TokenType.SEMI
+					|| lastTokenType == TokenType.ASSIGN || lastTokenType == TokenType.CMP
+					|| lastTokenType == TokenType.PLUS || lastTokenType == TokenType.MINUS
+					|| lastTokenType == TokenType.STAR || lastTokenType == TokenType.SLASH;
 		}
 
 		private boolean isTightAfter(String text, TokenType type) {
@@ -417,6 +421,11 @@ public final class PovrayCodeFormatter {
 			return text.equals(",") || text.equals("=") || text.equals("+") || text.equals("-") || text.equals("*")
 					|| text.equals("/") || text.equals("<") || text.equals(">") || text.equals("<=")
 					|| text.equals(">=") || text.equals("!=") || text.equals("==");
+		}
+
+		private boolean isBlockOpeningDirective(String lower) {
+			return "#if".equals(lower) || "#ifdef".equals(lower) || "#ifndef".equals(lower) || "#switch".equals(lower)
+					|| "#while".equals(lower) || "#for".equals(lower) || "#macro".equals(lower);
 		}
 
 		private boolean isVectorOpeningAt(int index, List<Token> tokens) {
@@ -485,10 +494,43 @@ public final class PovrayCodeFormatter {
 
 			if (type == TokenType.HASH_DIRECTIVE) {
 				String lower = text.toLowerCase();
-				if (braceDepth == 0 && ("#declare".equals(lower) || "#local".equals(lower))) {
-					indentLevel = 0;
+				inDirectiveLine = false;
+				currentDirective = "";
+
+				if ("#end".equals(lower)) {
+					directiveDepth = Math.max(0, directiveDepth - 1);
+					syncIndentLevel();
+					ensureNewlineIfNeeded();
+				} else if ("#else".equals(lower) || "#case".equals(lower) || "#range".equals(lower)) {
+					int savedDepth = directiveDepth;
+					directiveDepth = Math.max(0, directiveDepth - 1);
+					syncIndentLevel();
+					ensureNewlineIfNeeded();
+					emit(text, type);
+					directiveDepth = savedDepth;
+					syncIndentLevel();
+					needSpaceBefore = true;
+					inDirectiveLine = true;
+					currentDirective = lower;
+					return;
+				} else if (isBlockOpeningDirective(lower)) {
+					ensureNewlineIfNeeded();
+					emit(text, type);
+					directiveDepth++;
+					syncIndentLevel();
+					needSpaceBefore = true;
+					inDirectiveLine = true;
+					currentDirective = lower;
+					return;
+				} else {
+					if (braceDepth == 0 && ("#declare".equals(lower) || "#local".equals(lower))) {
+						indentLevel = 0;
+					} else {
+						syncIndentLevel();
+					}
+					ensureNewlineIfNeeded();
 				}
-				ensureNewlineIfNeeded();
+
 				emit(text, type);
 				needSpaceBefore = true;
 				inDirectiveLine = true;
@@ -505,7 +547,7 @@ public final class PovrayCodeFormatter {
 				}
 				out.append('{');
 				braceDepth++;
-				indentLevel = braceDepth;
+				syncIndentLevel();
 				newline();
 				lastTokenType = type;
 				return;
@@ -515,7 +557,7 @@ public final class PovrayCodeFormatter {
 				inDirectiveLine = false;
 				currentDirective = "";
 				braceDepth = Math.max(0, braceDepth - 1);
-				indentLevel = braceDepth;
+				syncIndentLevel();
 				ensureNewlineIfNeeded();
 				ensureIndent();
 				out.append('}');
