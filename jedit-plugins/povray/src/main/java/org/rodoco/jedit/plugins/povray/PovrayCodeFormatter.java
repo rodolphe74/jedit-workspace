@@ -1,12 +1,16 @@
 package org.rodoco.jedit.plugins.povray;
 
 import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.gjt.sp.jedit.View;
 import org.gjt.sp.jedit.buffer.JEditBuffer;
 import org.gjt.sp.jedit.textarea.JEditTextArea;
 
 public final class PovrayCodeFormatter {
+
+	private static final String DEFAULT_INDENT = "\t";
 
 	private PovrayCodeFormatter() {
 	}
@@ -51,351 +55,573 @@ public final class PovrayCodeFormatter {
 			return "";
 		}
 
-		String normalized = source.replace("\r\n", "\n").replace('\r', '\n');
-		StringBuilder out = new StringBuilder(normalized.length() + 128);
+		String normalized = source.replace("\r\n", "\n")
+			.replace('\r', '\n');
 
-		int indentLevel = 0;
-		boolean atLineStart = true;
-		boolean afterOpenBrace = false;
-		boolean inString = false;
-		boolean inLineComment = false;
-		boolean inBlockComment = false;
+		List<Token> tokens = tokenize(normalized);
+		FormatterEngine engine = new FormatterEngine(DEFAULT_INDENT);
+		engine.format(tokens);
 
-		int len = normalized.length();
-		for (int i = 0; i < len; i++) {
-			char c = normalized.charAt(i);
-			char next = (i + 1 < len) ? normalized.charAt(i + 1) : '\0';
-			char prev = (i > 0) ? normalized.charAt(i - 1) : '\0';
+		String result = engine.getOutput()
+			.trim();
+		return result.isEmpty() ? "" : result + "\n";
+	}
 
-			if (inLineComment) {
-				out.append(c);
-				if (c == '\n') {
-					inLineComment = false;
-					atLineStart = true;
-				}
-				continue;
-			}
+	private enum TokenType {
+		HASH_DIRECTIVE, LBRACE, RBRACE, LPAREN, RPAREN, LBRACK, RBRACK, LT, GT, CMP, ASSIGN, COMMA, SEMI, PLUS, MINUS,
+		STAR, SLASH, DOT, WORD, NUMBER, STRING, LINE_COMMENT, BLOCK_COMMENT, NL, BLANK_NL
+	}
 
-			if (inBlockComment) {
-				out.append(c);
-				if (c == '*' && next == '/') {
-					out.append('/');
-					i++;
-					inBlockComment = false;
-				} else if (c == '\n') {
-					atLineStart = true;
-				}
-				continue;
-			}
+	private static final class Token {
+		final TokenType type;
+		final String text;
 
-			if (inString) {
-				out.append(c);
-				if (c == '\\' && next != '\0') {
-					out.append(next);
-					i++;
-				} else if (c == '"') {
-					inString = false;
-				}
-				continue;
-			}
+		Token(TokenType type, String text) {
+			this.type = type;
+			this.text = text;
+		}
+	}
 
-			if (atLineStart) {
-				if (c == ' ' || c == '\t') {
-					continue;
-				}
-				if (c == '\n') {
-					if (afterOpenBrace) {
-						continue;
-					}
-					out.append('\n');
-					continue;
-				}
-				afterOpenBrace = false;
-				int lineIndent = (c == '}') ? Math.max(0, indentLevel - 1) : indentLevel;
-				appendTabs(out, lineIndent);
-				atLineStart = false;
-			}
+	private static List<Token> tokenize(String src) {
+		List<Token> tokens = new ArrayList<Token>();
+		int len = src.length();
+		int i = 0;
 
-			if (!isWhitespace(c)) {
-				afterOpenBrace = false;
-			}
-
-			if (c == '"') {
-				inString = true;
-				out.append(c);
-				continue;
-			}
-
-			if (c == '/' && next == '/') {
-				ensureSpaceBeforeIfNeeded(out);
-				out.append("//");
-				i++;
-				inLineComment = true;
-				continue;
-			}
-
-			if (c == '/' && next == '*') {
-				ensureSpaceBeforeIfNeeded(out);
-				out.append("/*");
-				i++;
-				inBlockComment = true;
-				continue;
-			}
+		while (i < len) {
+			char c = src.charAt(i);
 
 			if (c == '\n') {
-				trimTrailingHorizontalSpace(out);
-				out.append('\n');
-				atLineStart = true;
+				int nlCount = 0;
+				while (i < len && src.charAt(i) == '\n') {
+					nlCount++;
+					i++;
+				}
+				tokens.add(new Token(TokenType.NL, "\n"));
+				if (nlCount >= 2) {
+					tokens.add(new Token(TokenType.BLANK_NL, "\n"));
+				}
 				continue;
 			}
 
 			if (c == ' ' || c == '\t') {
-				collapseHorizontalWhitespace(out, next);
+				i++;
 				continue;
 			}
 
-			if (c == '(') {
-				trimTrailingHorizontalSpace(out);
-				out.append('(');
-				continue;
-			}
-
-			if (c == ')') {
-				trimTrailingHorizontalSpace(out);
-				out.append(')');
-				char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-				if (nextNonSpace != '\0' && nextNonSpace != '\n' && nextNonSpace != ',' && nextNonSpace != ';'
-						&& nextNonSpace != ')' && nextNonSpace != ']' && nextNonSpace != '}') {
-					out.append(' ');
+			if (c == '/' && i + 1 < len && src.charAt(i + 1) == '/') {
+				int start = i;
+				i += 2;
+				while (i < len && src.charAt(i) != '\n') {
+					i++;
 				}
+				tokens.add(new Token(TokenType.LINE_COMMENT, src.substring(start, i)));
 				continue;
 			}
 
-			if (c == '[') {
-				ensureSingleSpaceBefore(out);
-				out.append('[');
-				char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-				if (nextNonSpace != '\0' && nextNonSpace != '\n' && nextNonSpace != ']') {
-					out.append(' ');
+			if (c == '/' && i + 1 < len && src.charAt(i + 1) == '*') {
+				int start = i;
+				i += 2;
+				while (i + 1 < len && !(src.charAt(i) == '*' && src.charAt(i + 1) == '/')) {
+					i++;
 				}
+				if (i + 1 < len) {
+					i += 2;
+				} else {
+					i = len;
+				}
+				tokens.add(new Token(TokenType.BLOCK_COMMENT, src.substring(start, i)));
 				continue;
 			}
 
-			if (c == ']') {
-				trimTrailingHorizontalSpace(out);
-				if (out.length() > 0) {
-					char last = out.charAt(out.length() - 1);
-					if (last != '[' && last != '\n' && last != '\t' && last != ' ') {
-						out.append(' ');
+			if (c == '"') {
+				int start = i;
+				i++;
+				while (i < len) {
+					char sc = src.charAt(i);
+					if (sc == '\\' && i + 1 < len) {
+						i += 2;
+						continue;
 					}
-				}
-				out.append(']');
-				char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-				if (nextNonSpace != '\0' && nextNonSpace != '\n' && nextNonSpace != ',' && nextNonSpace != ';'
-						&& nextNonSpace != ']' && nextNonSpace != '}') {
-					out.append(' ');
-				}
-				continue;
-			}
-
-			if (c == '<') {
-				if (next == '=') {
-					ensureSingleSpaceBefore(out);
-					out.append("<=");
-					char nextNonSpace = nextNonHorizontalChar(normalized, i + 2);
-					if (nextNonSpace != '\0' && nextNonSpace != '\n') {
-						out.append(' ');
+					if (sc == '"' || sc == '\n') {
+						if (sc == '"') {
+							i++;
+						}
+						break;
 					}
 					i++;
-					continue;
 				}
-				ensureSpaceBeforeAngleOpen(out);
-				out.append('<');
+				tokens.add(new Token(TokenType.STRING, src.substring(start, i)));
 				continue;
 			}
 
-			if (c == '>') {
-				if (next == '=') {
-					ensureSingleSpaceBefore(out);
-					out.append(">=");
-					char nextNonSpace = nextNonHorizontalChar(normalized, i + 2);
-					if (nextNonSpace != '\0' && nextNonSpace != '\n') {
-						out.append(' ');
-					}
+			if (c == '#') {
+				int start = i;
+				i++;
+				if (i < len && isIdentStart(src.charAt(i))) {
 					i++;
-					continue;
-				}
-				trimTrailingSpaceBeforePunctuation(out);
-				out.append('>');
-				continue;
-			}
-
-			if (c == '{') {
-				indentLevel++;
-				trimTrailingHorizontalSpace(out);
-				if (out.length() > 0 && !isWhitespace(out.charAt(out.length() - 1))) {
-					out.append(' ');
-				}
-				out.append("{\n");
-				atLineStart = true;
-				afterOpenBrace = true;
-				continue;
-			}
-
-			if (c == '}') {
-				indentLevel = Math.max(0, indentLevel - 1);
-				trimTrailingHorizontalSpace(out);
-				if (out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
-					out.append('\n');
-				}
-				appendTabs(out, indentLevel);
-				out.append('}');
-				if (next != '\0' && next != '\n' && next != ';' && next != ',') {
-					out.append('\n');
-					atLineStart = true;
-				}
-				continue;
-			}
-
-			if (c == ';') {
-				trimTrailingSpaceBeforePunctuation(out);
-				out.append(';');
-				continue;
-			}
-
-			if (c == ',') {
-				trimTrailingSpaceBeforePunctuation(out);
-				out.append(',');
-				char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-				if (nextNonSpace != '\0' && nextNonSpace != '\n') {
-					out.append(' ');
-				}
-				continue;
-			}
-
-			if (c == '=' && next != '=' && prev != '!' && prev != '<' && prev != '>' && prev != '=') {
-				ensureSingleSpaceBefore(out);
-				out.append('=');
-				char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-				if (nextNonSpace != '\0' && nextNonSpace != '\n') {
-					out.append(' ');
-				}
-				continue;
-			}
-
-			if (c == '+' || c == '-' || c == '*' || c == '/') {
-				if (!isCommentOrDoubledOperator(c, next)) {
-					ensureSingleSpaceBefore(out);
-					out.append(c);
-					char nextNonSpace = nextNonHorizontalChar(normalized, i + 1);
-					if (nextNonSpace != '\0' && nextNonSpace != '\n') {
-						out.append(' ');
+					while (i < len && isIdentPart(src.charAt(i))) {
+						i++;
 					}
-					continue;
 				}
+				tokens.add(new Token(TokenType.HASH_DIRECTIVE, src.substring(start, i)));
+				continue;
 			}
 
-			out.append(c);
-		}
-
-		return out.toString().trim() + "\n";
-	}
-
-	private static boolean isCommentOrDoubledOperator(char op, char next) {
-		if (op == '/' && (next == '/' || next == '*')) {
-			return true;
-		}
-		if ((op == '+' || op == '-') && next == op) {
-			return true;
-		}
-		return false;
-	}
-
-	private static void ensureSingleSpaceBefore(StringBuilder out) {
-		while (out.length() > 0 && out.charAt(out.length() - 1) == ' ') {
-			out.deleteCharAt(out.length() - 1);
-		}
-		if (out.length() == 0) {
-			return;
-		}
-		char last = out.charAt(out.length() - 1);
-		if (last != '\n' && last != '\t' && last != ' ' && last != '(') {
-			out.append(' ');
-		}
-	}
-
-	private static void ensureSpaceBeforeAngleOpen(StringBuilder out) {
-		if (out.length() == 0) {
-			return;
-		}
-		char last = out.charAt(out.length() - 1);
-		if (last != ' ' && last != '\t' && last != '\n' && last != '(') {
-			out.append(' ');
-		}
-	}
-
-	private static char nextNonHorizontalChar(String s, int startIndex) {
-		for (int idx = startIndex; idx < s.length(); idx++) {
-			char ch = s.charAt(idx);
-			if (ch != ' ' && ch != '\t') {
-				return ch;
+			if (isIdentStart(c)) {
+				int start = i;
+				i++;
+				while (i < len && isIdentPart(src.charAt(i))) {
+					i++;
+				}
+				tokens.add(new Token(TokenType.WORD, src.substring(start, i)));
+				continue;
 			}
-		}
-		return '\0';
-	}
 
-	private static void collapseHorizontalWhitespace(StringBuilder out, char nextChar) {
-		if (out.length() == 0) {
-			return;
-		}
-		char last = out.charAt(out.length() - 1);
-		if (last == '\n' || last == '\t' || last == ' ') {
-			return;
-		}
-		if (nextChar == ';' || nextChar == ',' || nextChar == '}' || nextChar == '>' || nextChar == ']'
-				|| nextChar == ')') {
-			return;
-		}
-		if (last == '(') {
-			return;
-		}
-		out.append(' ');
-	}
+			if (Character.isDigit(c)) {
+				int start = i;
+				i++;
+				while (i < len && Character.isDigit(src.charAt(i))) {
+					i++;
+				}
+				if (i < len && src.charAt(i) == '.') {
+					i++;
+					while (i < len && Character.isDigit(src.charAt(i))) {
+						i++;
+					}
+				}
+				if (i < len && (src.charAt(i) == 'e' || src.charAt(i) == 'E')) {
+					int expPos = i + 1;
+					if (expPos < len && (src.charAt(expPos) == '+' || src.charAt(expPos) == '-')) {
+						expPos++;
+					}
+					if (expPos < len && Character.isDigit(src.charAt(expPos))) {
+						i = expPos + 1;
+						while (i < len && Character.isDigit(src.charAt(i))) {
+							i++;
+						}
+					}
+				}
+				tokens.add(new Token(TokenType.NUMBER, src.substring(start, i)));
+				continue;
+			}
 
-	private static void ensureSpaceBeforeIfNeeded(StringBuilder out) {
-		if (out.length() == 0) {
-			return;
-		}
-		char last = out.charAt(out.length() - 1);
-		if (last != '\n' && last != '\t' && last != ' ') {
-			out.append(' ');
-		}
-	}
+			if (c == '.' && i + 1 < len && Character.isDigit(src.charAt(i + 1))) {
+				int start = i;
+				i++;
+				while (i < len && Character.isDigit(src.charAt(i))) {
+					i++;
+				}
+				if (i < len && (src.charAt(i) == 'e' || src.charAt(i) == 'E')) {
+					int expPos = i + 1;
+					if (expPos < len && (src.charAt(expPos) == '+' || src.charAt(expPos) == '-')) {
+						expPos++;
+					}
+					if (expPos < len && Character.isDigit(src.charAt(expPos))) {
+						i = expPos + 1;
+						while (i < len && Character.isDigit(src.charAt(i))) {
+							i++;
+						}
+					}
+				}
+				tokens.add(new Token(TokenType.NUMBER, src.substring(start, i)));
+				continue;
+			}
 
-	private static void trimTrailingHorizontalSpace(StringBuilder out) {
-		while (out.length() > 0) {
-			char last = out.charAt(out.length() - 1);
-			if (last == ' ' || last == '\t') {
-				out.deleteCharAt(out.length() - 1);
-			} else {
+			if ((c == '<' || c == '>' || c == '!' || c == '=') && i + 1 < len && src.charAt(i + 1) == '=') {
+				tokens.add(new Token(TokenType.CMP, src.substring(i, i + 2)));
+				i += 2;
+				continue;
+			}
+
+			switch (c) {
+			case '{':
+				tokens.add(new Token(TokenType.LBRACE, "{"));
+				break;
+			case '}':
+				tokens.add(new Token(TokenType.RBRACE, "}"));
+				break;
+			case '(':
+				tokens.add(new Token(TokenType.LPAREN, "("));
+				break;
+			case ')':
+				tokens.add(new Token(TokenType.RPAREN, ")"));
+				break;
+			case '[':
+				tokens.add(new Token(TokenType.LBRACK, "["));
+				break;
+			case ']':
+				tokens.add(new Token(TokenType.RBRACK, "]"));
+				break;
+			case '<':
+				tokens.add(new Token(TokenType.LT, "<"));
+				break;
+			case '>':
+				tokens.add(new Token(TokenType.GT, ">"));
+				break;
+			case '=':
+				tokens.add(new Token(TokenType.ASSIGN, "="));
+				break;
+			case ',':
+				tokens.add(new Token(TokenType.COMMA, ","));
+				break;
+			case ';':
+				tokens.add(new Token(TokenType.SEMI, ";"));
+				break;
+			case '+':
+				tokens.add(new Token(TokenType.PLUS, "+"));
+				break;
+			case '-':
+				tokens.add(new Token(TokenType.MINUS, "-"));
+				break;
+			case '*':
+				tokens.add(new Token(TokenType.STAR, "*"));
+				break;
+			case '/':
+				tokens.add(new Token(TokenType.SLASH, "/"));
+				break;
+			case '.':
+				tokens.add(new Token(TokenType.DOT, "."));
+				break;
+			default:
+				tokens.add(new Token(TokenType.WORD, String.valueOf(c)));
 				break;
 			}
+			i++;
 		}
+
+		return tokens;
 	}
 
-	private static void trimTrailingSpaceBeforePunctuation(StringBuilder out) {
-		while (out.length() > 0 && out.charAt(out.length() - 1) == ' ') {
-			out.deleteCharAt(out.length() - 1);
-		}
+	private static boolean isIdentStart(char c) {
+		return Character.isLetter(c) || c == '_';
 	}
 
-	private static void appendTabs(StringBuilder out, int count) {
-		for (int i = 0; i < count; i++) {
-			out.append('\t');
-		}
+	private static boolean isIdentPart(char c) {
+		return Character.isLetterOrDigit(c) || c == '_';
 	}
 
-	private static boolean isWhitespace(char c) {
-		return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+	private static final class FormatterEngine {
+
+		private final StringBuilder out = new StringBuilder();
+		private final String indentUnit;
+		private int indentLevel = 0;
+		private int braceDepth = 0;
+		private boolean atLineStart = true;
+		private boolean needSpaceBefore = false;
+		private boolean inDirectiveLine = false;
+		private String currentDirective = "";
+		private TokenType lastTokenType = null;
+
+		private FormatterEngine(String indentUnit) {
+			this.indentUnit = indentUnit;
+		}
+
+		private String getOutput() {
+			return out.toString();
+		}
+
+		private void format(List<Token> tokens) {
+			int count = tokens.size();
+			for (int idx = 0; idx < count; idx++) {
+				Token tok = tokens.get(idx);
+				Token next = (idx + 1 < count) ? tokens.get(idx + 1) : null;
+				handleToken(tok, next, idx, tokens);
+			}
+			ensureNewlineIfNeeded();
+		}
+
+		private void ensureIndent() {
+			if (atLineStart) {
+				for (int i = 0; i < indentLevel; i++) {
+					out.append(indentUnit);
+				}
+				atLineStart = false;
+				needSpaceBefore = false;
+			}
+		}
+
+		private void emit(String text, TokenType type) {
+			ensureIndent();
+			if (needSpaceBefore && !text.isEmpty() && !isTightAfter(text, type)) {
+				out.append(' ');
+			}
+			out.append(text);
+			needSpaceBefore = needsSpaceAfter(text, type);
+			lastTokenType = type;
+		}
+
+		private void emitNoSpace(String text, TokenType type) {
+			ensureIndent();
+			out.append(text);
+			needSpaceBefore = false;
+			lastTokenType = type;
+		}
+
+		private void newline() {
+			out.append('\n');
+			atLineStart = true;
+			needSpaceBefore = false;
+			lastTokenType = TokenType.NL;
+		}
+
+		private void ensureNewlineIfNeeded() {
+			if (!atLineStart) {
+				newline();
+			}
+		}
+
+		private void ensureBlankLineBefore() {
+			if (out.length() == 0) {
+				return;
+			}
+			ensureNewlineIfNeeded();
+			int len = out.length();
+			if (len < 2 || !(out.charAt(len - 1) == '\n' && out.charAt(len - 2) == '\n')) {
+				out.append('\n');
+			}
+			atLineStart = true;
+			needSpaceBefore = false;
+		}
+
+		private boolean isUnarySign(TokenType type) {
+			if (type != TokenType.PLUS && type != TokenType.MINUS) {
+				return false;
+			}
+			return out.length() == 0 || lastTokenType == TokenType.NL || lastTokenType == TokenType.BLANK_NL
+					|| lastTokenType == TokenType.LPAREN || lastTokenType == TokenType.LBRACK
+					|| lastTokenType == TokenType.LBRACE || lastTokenType == TokenType.LT
+					|| lastTokenType == TokenType.DOT || lastTokenType == TokenType.COMMA
+					|| lastTokenType == TokenType.SEMI || lastTokenType == TokenType.ASSIGN
+					|| lastTokenType == TokenType.CMP || lastTokenType == TokenType.PLUS
+					|| lastTokenType == TokenType.MINUS || lastTokenType == TokenType.STAR
+					|| lastTokenType == TokenType.SLASH || lastTokenType == TokenType.WORD;
+		}
+
+		private boolean isTightAfter(String text, TokenType type) {
+			if (text.equals(",") || text.equals(";") || text.equals(")") || text.equals("]") || text.equals(".")) {
+				return true;
+			}
+			if (lastTokenType == TokenType.DOT) {
+				return true;
+			}
+			return type == TokenType.GT && lastTokenType != TokenType.LT;
+		}
+
+		private boolean needsSpaceAfter(String text, TokenType type) {
+			if (isUnarySign(type)) {
+				return false;
+			}
+			if (type == TokenType.WORD || type == TokenType.NUMBER) {
+				return true;
+			}
+			return text.equals(",") || text.equals("=") || text.equals("+") || text.equals("-") || text.equals("*")
+					|| text.equals("/") || text.equals("<") || text.equals(">") || text.equals("<=")
+					|| text.equals(">=") || text.equals("!=") || text.equals("==");
+		}
+
+		private boolean isVectorOpeningAt(int index, List<Token> tokens) {
+			if (index < 0 || index >= tokens.size() || tokens.get(index).type != TokenType.LT) {
+				return false;
+			}
+			int depth = 0;
+			int commas = 0;
+			for (int i = index + 1; i < tokens.size(); i++) {
+				TokenType t = tokens.get(i).type;
+				if (t == TokenType.NL || t == TokenType.BLANK_NL || t == TokenType.LINE_COMMENT
+						|| t == TokenType.BLOCK_COMMENT) {
+					continue;
+				}
+				if (t == TokenType.LT) {
+					depth++;
+				} else if (t == TokenType.GT) {
+					if (depth == 0) {
+						return commas >= 1;
+					}
+					depth--;
+				} else if (t == TokenType.COMMA && depth == 0) {
+					commas++;
+				} else if (t == TokenType.SEMI || t == TokenType.LBRACE || t == TokenType.RBRACE) {
+					return false;
+				}
+			}
+			return false;
+		}
+
+		private boolean nextIsVectorOpening(int currentIndex, List<Token> tokens) {
+			for (int i = currentIndex + 1; i < tokens.size(); i++) {
+				TokenType t = tokens.get(i).type;
+				if (t == TokenType.NL || t == TokenType.BLANK_NL || t == TokenType.LINE_COMMENT
+						|| t == TokenType.BLOCK_COMMENT) {
+					continue;
+				}
+				return t == TokenType.LT && isVectorOpeningAt(i, tokens);
+			}
+			return false;
+		}
+
+		private void handleToken(Token tok, Token next, int idx, List<Token> tokens) {
+			TokenType type = tok.type;
+			String text = tok.text;
+
+			if (type == TokenType.NL) {
+				if (inDirectiveLine) {
+					boolean hasBraceOnLine = (next != null && next.type == TokenType.LBRACE);
+					if (!hasBraceOnLine) {
+						inDirectiveLine = false;
+						currentDirective = "";
+						ensureNewlineIfNeeded();
+					}
+				}
+				return;
+			}
+
+			if (type == TokenType.BLANK_NL) {
+				if (!inDirectiveLine && out.length() > 0) {
+					ensureBlankLineBefore();
+					lastTokenType = TokenType.BLANK_NL;
+				}
+				return;
+			}
+
+			if (type == TokenType.HASH_DIRECTIVE) {
+				String lower = text.toLowerCase();
+				if (braceDepth == 0 && ("#declare".equals(lower) || "#local".equals(lower))) {
+					indentLevel = 0;
+				}
+				ensureNewlineIfNeeded();
+				emit(text, type);
+				needSpaceBefore = true;
+				inDirectiveLine = true;
+				currentDirective = lower;
+				return;
+			}
+
+			if (type == TokenType.LBRACE) {
+				inDirectiveLine = false;
+				currentDirective = "";
+				ensureIndent();
+				if (needSpaceBefore) {
+					out.append(' ');
+				}
+				out.append('{');
+				braceDepth++;
+				indentLevel = braceDepth;
+				newline();
+				lastTokenType = type;
+				return;
+			}
+
+			if (type == TokenType.RBRACE) {
+				inDirectiveLine = false;
+				currentDirective = "";
+				braceDepth = Math.max(0, braceDepth - 1);
+				indentLevel = braceDepth;
+				ensureNewlineIfNeeded();
+				ensureIndent();
+				out.append('}');
+				newline();
+				lastTokenType = type;
+				return;
+			}
+
+			if (type == TokenType.LBRACK) {
+				ensureIndent();
+				if (!atLineStart && needSpaceBefore) {
+					out.append(' ');
+				}
+				out.append('[');
+				needSpaceBefore = false;
+				lastTokenType = type;
+				return;
+			}
+
+			if (type == TokenType.RBRACK) {
+				emitNoSpace("]", type);
+				newline();
+				return;
+			}
+
+			if (type == TokenType.LINE_COMMENT || type == TokenType.BLOCK_COMMENT) {
+				inDirectiveLine = false;
+				currentDirective = "";
+				if (!atLineStart) {
+					out.append("  ");
+				}
+				ensureIndent();
+				out.append(text);
+				newline();
+				lastTokenType = type;
+				return;
+			}
+
+			if (type == TokenType.SEMI) {
+				inDirectiveLine = false;
+				currentDirective = "";
+				emitNoSpace(";", type);
+				newline();
+				return;
+			}
+
+			if (type == TokenType.DOT) {
+				emitNoSpace(".", type);
+				needSpaceBefore = false;
+				return;
+			}
+
+			if (type == TokenType.LPAREN) {
+				if (lastTokenType == TokenType.WORD) {
+					emitNoSpace("(", type);
+				} else {
+					emit("(", type);
+				}
+				needSpaceBefore = false;
+				return;
+			}
+
+			if (type == TokenType.RPAREN) {
+				emitNoSpace(")", type);
+				needSpaceBefore = true;
+				return;
+			}
+
+			if (type == TokenType.COMMA) {
+				emitNoSpace(",", type);
+				if (nextIsVectorOpening(idx, tokens)) {
+					newline();
+				} else {
+					needSpaceBefore = true;
+				}
+				return;
+			}
+
+			if (type == TokenType.LT && isVectorOpeningAt(idx, tokens)) {
+				ensureIndent();
+				if (!atLineStart && needSpaceBefore) {
+					out.append(' ');
+				}
+				out.append('<');
+				needSpaceBefore = false;
+				lastTokenType = type;
+				return;
+			}
+
+			if (type == TokenType.GT && lastTokenType != TokenType.LT) {
+				emitNoSpace(">", type);
+				needSpaceBefore = true;
+				return;
+			}
+
+			if (type == TokenType.STRING) {
+				emit(text, type);
+				if (inDirectiveLine && "#include".equals(currentDirective)) {
+					inDirectiveLine = false;
+					currentDirective = "";
+					ensureNewlineIfNeeded();
+				}
+				return;
+			}
+
+			emit(text, type);
+		}
 	}
 }
