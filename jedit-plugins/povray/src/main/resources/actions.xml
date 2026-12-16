@@ -10,6 +10,11 @@
 			org.rodoco.jedit.plugins.povray.PovrayActions.formatCurrentBuffer(view);
 		</CODE>
 	</ACTION>
+	<ACTION NAME="povray-import-obj">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.converter.ObjImportAction.showDialog(view);
+		</CODE>
+	</ACTION>
 	<ACTION NAME="povray-render">
 		<CODE>
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);

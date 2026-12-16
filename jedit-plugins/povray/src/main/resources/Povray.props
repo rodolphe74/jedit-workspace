@@ -3,12 +3,13 @@ plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.name=POV-Ray
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.author=Rodolphe
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.version=0.1.0
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.description=Lance un rendu POV-Ray sur le fichier courant.
-plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render povray-complete povray-format
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render povray-complete povray-format povray-import-obj
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
 
 povray-render.label=Rendu POV-Ray
 povray-complete.label=Complete
 povray-format.label=Formater le code
+povray-import-obj.label=Importer un objet OBJ...
 
 # options
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
