@@ -15,6 +15,11 @@
 			org.rodoco.jedit.plugins.povray.converter.ObjImportAction.showDialog(view);
 		</CODE>
 	</ACTION>
+	<ACTION NAME="povray-texture-editor">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.PovrayActions.openTextureEditor(view);
+		</CODE>
+	</ACTION>
 	<ACTION NAME="povray-render">
 		<CODE>
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);
