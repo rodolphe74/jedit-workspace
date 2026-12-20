@@ -18,6 +18,7 @@ import org.gjt.sp.jedit.View;
 import org.gjt.sp.jedit.gui.DockableWindowManager;
 import org.gjt.sp.util.Log;
 import org.rodoco.jedit.plugins.povray.texture.PovTextureEditorDialog;
+import org.rodoco.jedit.plugins.povray.texture.PovrayIncludeLibrary;
 
 public final class PovrayActions {
 

@@ -18,6 +18,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,10 +57,10 @@ import javax.swing.event.DocumentListener;
 import org.gjt.sp.jedit.View;
 import org.gjt.sp.jedit.buffer.JEditBuffer;
 import org.rodoco.jedit.plugins.povray.PovrayConfig;
-import org.rodoco.jedit.plugins.povray.PovrayIncludeLibrary;
 
 public final class PovTextureEditorDialog extends JDialog {
 
+	private static final long serialVersionUID = 4287449043514710548L;
 	private static final Set<String> BLOCK_PATTERNS = Set.of("checker", "brick", "hexagon");
 	private static final Set<String> NON_MAP_NORMAL_PATTERNS = Set.of("bumps", "dents", "quilted", "wrinkles");
 
@@ -71,7 +72,7 @@ public final class PovTextureEditorDialog extends JDialog {
 			"stones.inc", "woods.inc", "glass.inc");
 
 	private static final Pattern DECLARE_PATTERN = Pattern
-			.compile("#declare\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(texture|pigment)\\s*\\{", Pattern.MULTILINE);
+		.compile("#declare\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(texture|pigment)\\s*\\{", Pattern.MULTILINE);
 
 	private record IncludeTextureEntry(String name, String includeFile, String kind) {
 		@Override
@@ -81,6 +82,7 @@ public final class PovTextureEditorDialog extends JDialog {
 	}
 
 	private static final class PreviewPanel extends JPanel {
+		private static final long serialVersionUID = -8301103513925364731L;
 		private Image image;
 		private String statusText = "Aucun rendu";
 
@@ -234,6 +236,7 @@ public final class PovTextureEditorDialog extends JDialog {
 	private final JSpinner renderHeightSpinner = new JSpinner(new SpinnerNumberModel(512, 64, 1024, 16));
 	private final JCheckBox aaCheck = new JCheckBox("Anti-aliasing (+A0.3)", true);
 	private final JButton renderBtn = new JButton("Rendu 4 objets");
+	private final JButton patchTextureListBtn = new JButton("Patcher texture_list...");
 	private final JButton insertBtn = new JButton("Inserer dans le buffer");
 
 	private boolean syncingUi = false;
@@ -242,9 +245,9 @@ public final class PovTextureEditorDialog extends JDialog {
 		super(owner, "Editeur de texture POV-Ray 3.7", true);
 		this.view = view;
 		this.includesToInject = includesToInject != null ? List.copyOf(includesToInject) : List.of();
-		this.bufferFile = (view != null && view.getBuffer() != null && view.getBuffer().getPath() != null)
-				? new File(view.getBuffer().getPath())
-				: null;
+		this.bufferFile = (view != null && view.getBuffer() != null && view.getBuffer()
+			.getPath() != null) ? new File(view.getBuffer()
+				.getPath()) : null;
 
 		buildUi();
 		wireEvents();
@@ -322,6 +325,8 @@ public final class PovTextureEditorDialog extends JDialog {
 		JPanel bottomBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
 		JButton closeBtn = new JButton("Fermer");
 		closeBtn.addActionListener(e -> dispose());
+		patchTextureListBtn.addActionListener(e -> openTextureListPatchDialog());
+		bottomBar.add(patchTextureListBtn);
 		bottomBar.add(insertBtn);
 		bottomBar.add(closeBtn);
 		add(bottomBar, BorderLayout.SOUTH);
@@ -510,8 +515,10 @@ public final class PovTextureEditorDialog extends JDialog {
 		}
 		if ("turbulence".equals(type)) {
 			String cleaned = trimmed.replaceAll("^<[^>]+>\\s*,\\s*", "")
-					.replaceAll("\\b(strength|falloff)\\s+[-+]?[0-9]*\\.?[0-9]+", "").replaceAll("\\binverse\\b", "")
-					.replaceAll("\\s+", " ").trim();
+				.replaceAll("\\b(strength|falloff)\\s+[-+]?[0-9]*\\.?[0-9]+", "")
+				.replaceAll("\\binverse\\b", "")
+				.replaceAll("\\s+", " ")
+				.trim();
 			return cleaned.isEmpty() ? "0.5" : cleaned;
 		}
 		return trimmed;
@@ -681,7 +688,8 @@ public final class PovTextureEditorDialog extends JDialog {
 			}
 			String type = (String) warpTypeCombo.getSelectedItem();
 			String preset = WARP_PRESETS.get(type);
-			String current = warpParamsField.getText().trim();
+			String current = warpParamsField.getText()
+				.trim();
 			if (preset != null && (current.isEmpty() || current.equals(lastAppliedWarpPreset))) {
 				syncingUi = true;
 				warpParamsField.setText(preset);
@@ -727,7 +735,8 @@ public final class PovTextureEditorDialog extends JDialog {
 		for (JTextField tf : List.of(nameField, patternExtraField, colorMapField, imagePathField, pigmentTransField,
 				normalMapField, normalTransField, turbAmountField, warpParamsField, texScaleField, texRotateField,
 				texTranslateField)) {
-			tf.getDocument().addDocumentListener(docListener);
+			tf.getDocument()
+				.addDocumentListener(docListener);
 		}
 
 		for (JComboBox<?> cb : List.of(pigmentModeCombo, patternCombo, mapKindCombo, imageTypeCombo, mapTypeCombo,
@@ -796,12 +805,14 @@ public final class PovTextureEditorDialog extends JDialog {
 			}
 			try {
 				String content = Files.readString(resolved, StandardCharsets.UTF_8);
-				String stripped = content.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\r\\n]*", " ");
+				String stripped = content.replaceAll("(?s)/\\*.*?\\*/", " ")
+					.replaceAll("//[^\\r\\n]*", " ");
 				Matcher m = DECLARE_PATTERN.matcher(stripped);
 				while (m.find()) {
 					String ident = m.group(1);
 					String kind = m.group(2);
-					IncludeTextureEntry entry = new IncludeTextureEntry(ident, resolved.getFileName().toString(), kind);
+					IncludeTextureEntry entry = new IncludeTextureEntry(ident, resolved.getFileName()
+						.toString(), kind);
 					if (includeTexturesByName.putIfAbsent(ident, entry) == null) {
 						includeTexturesModel.addElement(entry);
 					}
@@ -816,7 +827,8 @@ public final class PovTextureEditorDialog extends JDialog {
 		Set<Path> dirs = new LinkedHashSet<>();
 
 		if (bufferFile != null && bufferFile.getParentFile() != null) {
-			addIfDirectory(dirs, bufferFile.getParentFile().toPath());
+			addIfDirectory(dirs, bufferFile.getParentFile()
+				.toPath());
 		}
 
 		PovrayConfig.ToolBinaries cfg = PovrayConfig.load();
@@ -825,13 +837,18 @@ public final class PovTextureEditorDialog extends JDialog {
 				addIfDirectory(dirs, Path.of(rawPath));
 			}
 
-			if (cfg.povray() != null && !cfg.povray().isBlank()) {
-				Path binPath = Path.of(cfg.povray().trim()).toAbsolutePath().normalize();
+			if (cfg.povray() != null && !cfg.povray()
+				.isBlank()) {
+				Path binPath = Path.of(cfg.povray()
+					.trim())
+					.toAbsolutePath()
+					.normalize();
 				Path parent = binPath.getParent();
 				if (parent != null) {
 					addIfDirectory(dirs, parent.resolveSibling("include"));
 					if (parent.getParent() != null) {
-						addIfDirectory(dirs, parent.getParent().resolve("include"));
+						addIfDirectory(dirs, parent.getParent()
+							.resolve("include"));
 					}
 				}
 			}
@@ -862,7 +879,8 @@ public final class PovTextureEditorDialog extends JDialog {
 
 	private static void addIfDirectory(Set<Path> dirs, Path candidate) {
 		try {
-			Path norm = candidate.toAbsolutePath().normalize();
+			Path norm = candidate.toAbsolutePath()
+				.normalize();
 			if (Files.isDirectory(norm)) {
 				dirs.add(norm);
 			}
@@ -949,7 +967,9 @@ public final class PovTextureEditorDialog extends JDialog {
 	private void updateNormalControlsState() {
 		boolean en = normalEnabledCheck.isSelected();
 		String npat = (String) normalPatternCombo.getSelectedItem();
-		boolean hasMap = !normalMapField.getText().trim().isEmpty();
+		boolean hasMap = !normalMapField.getText()
+			.trim()
+			.isEmpty();
 		boolean supportsMap = en && (hasMap || !NON_MAP_NORMAL_PATTERNS.contains(npat));
 		normalPatternCombo.setEnabled(en);
 		bumpSizeSpinner.setEnabled(en && !hasMap);
@@ -975,7 +995,8 @@ public final class PovTextureEditorDialog extends JDialog {
 		JFileChooser fc = new JFileChooser(bufferFile != null ? bufferFile.getParentFile() : null);
 		if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
 			File chosen = fc.getSelectedFile();
-			String lower = chosen.getName().toLowerCase(Locale.ROOT);
+			String lower = chosen.getName()
+				.toLowerCase(Locale.ROOT);
 
 			syncingUi = true;
 			if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
@@ -995,10 +1016,16 @@ public final class PovTextureEditorDialog extends JDialog {
 			String pathToUse = chosen.getAbsolutePath();
 			if (bufferFile != null && bufferFile.getParentFile() != null) {
 				try {
-					Path base = bufferFile.getParentFile().toPath().toAbsolutePath().normalize();
-					Path target = chosen.toPath().toAbsolutePath().normalize();
+					Path base = bufferFile.getParentFile()
+						.toPath()
+						.toAbsolutePath()
+						.normalize();
+					Path target = chosen.toPath()
+						.toAbsolutePath()
+						.normalize();
 					if (target.startsWith(base)) {
-						pathToUse = base.relativize(target).toString();
+						pathToUse = base.relativize(target)
+							.toString();
 					}
 				} catch (Exception ignored) {
 				}
@@ -1021,9 +1048,12 @@ public final class PovTextureEditorDialog extends JDialog {
 			IncludeTextureEntry entry = includeTexturesByName.get(ident);
 			StringBuilder sb = new StringBuilder();
 			if (entry != null) {
-				sb.append("// Source : ").append(entry.includeFile()).append("\n");
+				sb.append("// Source : ")
+					.append(entry.includeFile())
+					.append("\n");
 			}
-			sb.append("texture { ").append(ident);
+			sb.append("texture { ")
+				.append(ident);
 			appendTransform(sb, " ", "scale", texScaleField.getText());
 			appendTransform(sb, " ", "rotate", texRotateField.getText());
 			appendTransform(sb, " ", "translate", texTranslateField.getText());
@@ -1035,12 +1065,15 @@ public final class PovTextureEditorDialog extends JDialog {
 		}
 
 		StringBuilder sb = new StringBuilder();
-		sb.append("#declare ").append(ident).append(" = texture {\n");
+		sb.append("#declare ")
+			.append(ident)
+			.append(" = texture {\n");
 
 		// Pigment
 		sb.append("    pigment {\n");
 		if ("IMAGE_MAP".equals(mode)) {
-			String rawImgPath = imagePathField.getText().trim();
+			String rawImgPath = imagePathField.getText()
+				.trim();
 			if (rawImgPath.isEmpty()) {
 				sb.append("        color rgb <0.85, 0.25, 0.65> // Choisir une image ci-dessus\n");
 			} else {
@@ -1053,21 +1086,31 @@ public final class PovTextureEditorDialog extends JDialog {
 						: 1;
 
 				sb.append("        image_map {\n");
-				sb.append("            ").append(imageTypeCombo.getSelectedItem()).append(" \"")
-						.append(escapePath(rawImgPath)).append("\"\n");
+				sb.append("            ")
+					.append(imageTypeCombo.getSelectedItem())
+					.append(" \"")
+					.append(escapePath(rawImgPath))
+					.append("\"\n");
 				if (!uvMappingCheck.isSelected()) {
-					sb.append("            map_type ").append(mapType).append("\n");
+					sb.append("            map_type ")
+						.append(mapType)
+						.append("\n");
 				}
 				if (onceCheck.isSelected()) {
 					sb.append("            once\n");
 				}
-				sb.append("            interpolate ").append(((Integer) interpolateSpinner.getValue()).intValue())
-						.append("\n");
+				sb.append("            interpolate ")
+					.append(((Integer) interpolateSpinner.getValue()).intValue())
+					.append("\n");
 
 				String alphaMode = (String) imageAlphaModeCombo.getSelectedItem();
 				double alpha = d(alphaSpinner);
 				if (alpha > 1e-6 && alphaMode != null && !"Aucun".equals(alphaMode)) {
-					sb.append("            ").append(alphaMode).append(" ").append(fmt(alpha)).append("\n");
+					sb.append("            ")
+						.append(alphaMode)
+						.append(" ")
+						.append(fmt(alpha))
+						.append("\n");
 				}
 				sb.append("        }\n");
 			}
@@ -1076,60 +1119,109 @@ public final class PovTextureEditorDialog extends JDialog {
 			if (pattern == null || pattern.isBlank()) {
 				pattern = "bozo";
 			}
-			sb.append("        ").append(pattern).append("\n");
+			sb.append("        ")
+				.append(pattern)
+				.append("\n");
 			appendTrimmed(sb, "        ", patternExtraField.getText());
 
 			if ("agate".equals(pattern) && agateTurbEnabledCheck.isSelected()) {
-				sb.append("        agate_turb ").append(fmt(d(agateTurbSpinner))).append("\n");
+				sb.append("        agate_turb ")
+					.append(fmt(d(agateTurbSpinner)))
+					.append("\n");
 			}
 
 			if (isTwoColorTilePattern(pattern)) {
-				sb.append("        color rgb <").append(fmt(d(rSpinner))).append(", ").append(fmt(d(gSpinner)))
-						.append(", ").append(fmt(d(bSpinner))).append(">,\n");
+				sb.append("        color rgb <")
+					.append(fmt(d(rSpinner)))
+					.append(", ")
+					.append(fmt(d(gSpinner)))
+					.append(", ")
+					.append(fmt(d(bSpinner)))
+					.append(">,\n");
 				sb.append("        color rgb <0.8800, 0.8800, 0.9000>\n");
 			} else {
 				String cm = normalizeColorMap(colorMapField.getText());
 				if (!cm.isEmpty()) {
-					sb.append("        ").append(mapKindCombo.getSelectedItem()).append(" { ").append(cm)
-							.append(" }\n");
+					sb.append("        ")
+						.append(mapKindCombo.getSelectedItem())
+						.append(" { ")
+						.append(cm)
+						.append(" }\n");
 				}
 				double freq = d(frequencySpinner);
 				if (frequencyEnabledCheck.isSelected() && Math.abs(freq - 1.0) > 1e-6) {
-					sb.append("        frequency ").append(fmt(freq)).append("\n");
+					sb.append("        frequency ")
+						.append(fmt(freq))
+						.append("\n");
 				}
 				double phase = d(phaseSpinner);
 				if (phaseEnabledCheck.isSelected() && Math.abs(phase) > 1e-6) {
-					sb.append("        phase ").append(fmt(phase)).append("\n");
+					sb.append("        phase ")
+						.append(fmt(phase))
+						.append("\n");
 				}
 				String wave = (String) waveFormCombo.getSelectedItem();
 				if (wave != null && !"<defaut>".equals(wave)) {
 					if ("poly_wave".equals(wave)) {
-						sb.append("        poly_wave ").append(fmt(d(polyWaveSpinner))).append("\n");
+						sb.append("        poly_wave ")
+							.append(fmt(d(polyWaveSpinner)))
+							.append("\n");
 					} else {
-						sb.append("        ").append(wave).append("\n");
+						sb.append("        ")
+							.append(wave)
+							.append("\n");
 					}
 				}
 			}
 
-			if (turbEnabledCheck.isSelected() && !turbAmountField.getText().trim().isEmpty()) {
-				sb.append("        turbulence ").append(turbAmountField.getText().trim()).append(" octaves ")
-						.append(((Integer) turbOctavesSpinner.getValue()).intValue()).append(" lambda ")
-						.append(fmt(d(turbLambdaSpinner))).append(" omega ").append(fmt(d(turbOmegaSpinner)))
-						.append("\n");
+			if (turbEnabledCheck.isSelected() && !turbAmountField.getText()
+				.trim()
+				.isEmpty()) {
+				sb.append("        turbulence ")
+					.append(turbAmountField.getText()
+						.trim())
+					.append(" octaves ")
+					.append(((Integer) turbOctavesSpinner.getValue()).intValue())
+					.append(" lambda ")
+					.append(fmt(d(turbLambdaSpinner)))
+					.append(" omega ")
+					.append(fmt(d(turbOmegaSpinner)))
+					.append("\n");
 			}
 
 			for (int i = 0; i < warpPipelineModel.size(); i++) {
-				sb.append("        ").append(warpPipelineModel.get(i)).append("\n");
+				sb.append("        ")
+					.append(warpPipelineModel.get(i))
+					.append("\n");
 			}
 		} else if ("COLOR_RGBT".equals(mode)) {
-			sb.append("        color rgbt <").append(fmt(d(rSpinner))).append(", ").append(fmt(d(gSpinner)))
-					.append(", ").append(fmt(d(bSpinner))).append(", ").append(fmt(d(alphaSpinner))).append(">\n");
+			sb.append("        color rgbt <")
+				.append(fmt(d(rSpinner)))
+				.append(", ")
+				.append(fmt(d(gSpinner)))
+				.append(", ")
+				.append(fmt(d(bSpinner)))
+				.append(", ")
+				.append(fmt(d(alphaSpinner)))
+				.append(">\n");
 		} else if ("COLOR_RGBF".equals(mode)) {
-			sb.append("        color rgbf <").append(fmt(d(rSpinner))).append(", ").append(fmt(d(gSpinner)))
-					.append(", ").append(fmt(d(bSpinner))).append(", ").append(fmt(d(alphaSpinner))).append(">\n");
+			sb.append("        color rgbf <")
+				.append(fmt(d(rSpinner)))
+				.append(", ")
+				.append(fmt(d(gSpinner)))
+				.append(", ")
+				.append(fmt(d(bSpinner)))
+				.append(", ")
+				.append(fmt(d(alphaSpinner)))
+				.append(">\n");
 		} else {
-			sb.append("        color rgb <").append(fmt(d(rSpinner))).append(", ").append(fmt(d(gSpinner))).append(", ")
-					.append(fmt(d(bSpinner))).append(">\n");
+			sb.append("        color rgb <")
+				.append(fmt(d(rSpinner)))
+				.append(", ")
+				.append(fmt(d(gSpinner)))
+				.append(", ")
+				.append(fmt(d(bSpinner)))
+				.append(">\n");
 		}
 		appendTrimmed(sb, "        ", pigmentTransField.getText());
 		sb.append("    }\n");
@@ -1138,45 +1230,77 @@ public final class PovTextureEditorDialog extends JDialog {
 		if (normalEnabledCheck.isSelected()) {
 			sb.append("    normal {\n");
 			String npat = (String) normalPatternCombo.getSelectedItem();
-			String nmap = normalMapField.getText().trim();
+			String nmap = normalMapField.getText()
+				.trim();
 			if (!nmap.isEmpty() && !NON_MAP_NORMAL_PATTERNS.contains(npat)) {
-				sb.append("        ").append(npat).append("\n");
-				sb.append("        normal_map { ").append(nmap).append(" }\n");
+				sb.append("        ")
+					.append(npat)
+					.append("\n");
+				sb.append("        normal_map { ")
+					.append(nmap)
+					.append(" }\n");
 			} else {
-				sb.append("        ").append(npat).append(" ").append(fmt(d(bumpSizeSpinner))).append("\n");
+				sb.append("        ")
+					.append(npat)
+					.append(" ")
+					.append(fmt(d(bumpSizeSpinner)))
+					.append("\n");
 			}
-			sb.append("        accuracy ").append(fmt(d(normalAccuracySpinner))).append("\n");
+			sb.append("        accuracy ")
+				.append(fmt(d(normalAccuracySpinner)))
+				.append("\n");
 			appendTrimmed(sb, "        ", normalTransField.getText());
 			sb.append("    }\n");
 		}
 
 		// Finish
 		sb.append("    finish {\n");
-		sb.append("        ambient ").append(fmt(d(ambientSpinner))).append("\n");
-		sb.append("        emission ").append(fmt(d(emissionSpinner))).append("\n");
-		sb.append("        diffuse ").append(fmt(d(diffuseSpinner))).append("\n");
-		sb.append("        brilliance ").append(fmt(d(brillianceSpinner))).append("\n");
+		sb.append("        ambient ")
+			.append(fmt(d(ambientSpinner)))
+			.append("\n");
+		sb.append("        emission ")
+			.append(fmt(d(emissionSpinner)))
+			.append("\n");
+		sb.append("        diffuse ")
+			.append(fmt(d(diffuseSpinner)))
+			.append("\n");
+		sb.append("        brilliance ")
+			.append(fmt(d(brillianceSpinner)))
+			.append("\n");
 		if (usePhongCheck.isSelected()) {
-			sb.append("        phong ").append(fmt(d(highlightSpinner))).append(" phong_size ")
-					.append(fmt(d(highlightSizeSpinner))).append("\n");
+			sb.append("        phong ")
+				.append(fmt(d(highlightSpinner)))
+				.append(" phong_size ")
+				.append(fmt(d(highlightSizeSpinner)))
+				.append("\n");
 		} else {
-			sb.append("        specular ").append(fmt(d(highlightSpinner))).append(" roughness ")
-					.append(fmt(d(highlightSizeSpinner))).append("\n");
+			sb.append("        specular ")
+				.append(fmt(d(highlightSpinner)))
+				.append(" roughness ")
+				.append(fmt(d(highlightSizeSpinner)))
+				.append("\n");
 		}
 		if (reflectionEnabledCheck.isSelected()) {
 			sb.append("        reflection { ");
 			if (fresnelCheck.isSelected()) {
 				sb.append("fresnel ");
 			}
-			sb.append(fmt(d(reflMinSpinner))).append(", ").append(fmt(d(reflMaxSpinner)));
+			sb.append(fmt(d(reflMinSpinner)))
+				.append(", ")
+				.append(fmt(d(reflMaxSpinner)));
 			if (metallicCheck.isSelected()) {
 				sb.append(" metallic");
 			}
-			sb.append(" exponent ").append(fmt(d(reflExponentSpinner))).append(" }\n");
+			sb.append(" exponent ")
+				.append(fmt(d(reflExponentSpinner)))
+				.append(" }\n");
 		}
 		if (iridEnabledCheck.isSelected()) {
-			sb.append("        irid { ").append(fmt(d(iridAmountSpinner))).append(" thickness ")
-					.append(fmt(d(iridThicknessSpinner))).append(" }\n");
+			sb.append("        irid { ")
+				.append(fmt(d(iridAmountSpinner)))
+				.append(" thickness ")
+				.append(fmt(d(iridThicknessSpinner)))
+				.append(" }\n");
 		}
 		sb.append("    }\n");
 
@@ -1235,20 +1359,27 @@ public final class PovTextureEditorDialog extends JDialog {
 		sb.append("#version 3.7;\n");
 		sb.append("global_settings { assumed_gamma 1.0 }\n");
 		for (String inc : includesToInject) {
-			sb.append("#include \"").append(escapePath(inc)).append("\"\n");
+			sb.append("#include \"")
+				.append(escapePath(inc))
+				.append("\"\n");
 		}
 
 		boolean isIncludeRef = "INCLUDE_REF".equals(mode);
 		if (isIncludeRef) {
 			IncludeTextureEntry entry = includeTexturesByName.get(ident);
 			if (entry != null && !includesToInject.contains(entry.includeFile())) {
-				sb.append("#include \"").append(escapePath(entry.includeFile())).append("\"\n");
+				sb.append("#include \"")
+					.append(escapePath(entry.includeFile()))
+					.append("\"\n");
 			}
 		} else {
-			sb.append("\n").append(povCodeArea.getText()).append("\n");
+			sb.append("\n")
+				.append(povCodeArea.getText())
+				.append("\n");
 		}
 
-		String texClause = isIncludeRef ? povCodeArea.getText().trim() : "texture { " + ident + " }";
+		String texClause = isIncludeRef ? povCodeArea.getText()
+			.trim() : "texture { " + ident + " }";
 
 		sb.append("camera { location <0, 2.6, -9.8> look_at <0, 0.0, 0> right x up y angle 36 }\n");
 		sb.append("light_source { <-6, 9, -8> color rgb <1.25, 1.22, 1.18> }\n");
@@ -1257,25 +1388,29 @@ public final class PovTextureEditorDialog extends JDialog {
 		sb.append("plane { y, -2.5 pigment { color rgb <0.28, 0.30, 0.34> } finish { ambient 0.1 diffuse 0.6 } }\n\n");
 
 		// 1. Cube (haut gauche)
-		sb.append("box { <-0.95, -0.95, -0.95>, <0.95, 0.95, 0.95> ").append(texClause)
-				.append(" scale 0.82 translate <-1.35, 1.15, 0> }\n");
+		sb.append("box { <-0.95, -0.95, -0.95>, <0.95, 0.95, 0.95> ")
+			.append(texClause)
+			.append(" scale 0.82 translate <-1.35, 1.15, 0> }\n");
 
 		// 2. Sphere (haut droite)
-		sb.append("sphere { <0, 0, 0>, 0.86 ").append(texClause).append(" translate <1.35, 1.15, 0> }\n");
+		sb.append("sphere { <0, 0, 0>, 0.86 ")
+			.append(texClause)
+			.append(" translate <1.35, 1.15, 0> }\n");
 
 		// 3. Tore (bas gauche)
-		sb.append("torus { 0.68, 0.26 ").append(texClause)
-				.append(" rotate <58, 18, 0> translate <-1.35, -1.10, 0> }\n");
+		sb.append("torus { 0.68, 0.26 ")
+			.append(texClause)
+			.append(" rotate <58, 18, 0> translate <-1.35, -1.10, 0> }\n");
 
 		// 4. Cone (bas droite)
-		sb.append("cone { <0, -0.88, 0>, 0.85, <0, 0.88, 0>, 0.05 ").append(texClause)
-				.append(" translate <1.35, -1.10, 0> }\n");
+		sb.append("cone { <0, -0.88, 0>, 0.85, <0, 0.88, 0>, 0.05 ")
+			.append(texClause)
+			.append(" translate <1.35, -1.10, 0> }\n");
 
 		return sb.toString();
 	}
 
 	private void startSphereRender() {
-		PovrayConfig.ToolBinaries cfg = PovrayConfig.load();
 		int width = ((Integer) renderWidthSpinner.getValue()).intValue();
 		int height = width;
 		syncingUi = true;
@@ -1286,44 +1421,48 @@ public final class PovTextureEditorDialog extends JDialog {
 		renderBtn.setEnabled(false);
 		logArea.setText("Rendu en cours...\n");
 
-		new SwingWorker<File, Void>() {
-			private String consoleOutput = "";
-
+		new SwingWorker<PovrayIncludeLibrary.RenderResult, String>() {
 			@Override
-			protected File doInBackground() throws Exception {
-				File workDir = (bufferFile != null && bufferFile.getParentFile() != null) ? bufferFile.getParentFile()
-						: new File(System.getProperty("java.io.tmpdir"));
+			protected PovrayIncludeLibrary.RenderResult doInBackground() throws Exception {
+				File workDir = new File(System.getProperty("java.io.tmpdir"));
+				Files.createDirectories(workDir.toPath());
+
 				File sceneFile = new File(workDir, "_jedit_tex_preview.pov");
 				File outPng = new File(workDir, "_jedit_tex_preview.png");
-
 				Files.writeString(sceneFile.toPath(), buildPreviewScene(), StandardCharsets.UTF_8);
 
-				List<String> cmd = PovrayIncludeLibrary.buildPovrayCommand(bufferFile, sceneFile, outPng, width,
-						height);
-				if (aa) {
-					cmd.add("+A0.3");
-				}
-				if (cfg != null && cfg.povray() != null && !cfg.povray().isBlank()) {
-					cmd.set(0, cfg.povray().trim());
-				}
+				return PovrayIncludeLibrary.render(bufferFile, sceneFile, outPng, width, height, aa,
+						StandardCharsets.UTF_8, this::publish);
+			}
 
-				ProcessBuilder pb = new ProcessBuilder(cmd);
-				pb.redirectErrorStream(true);
-				Process p = pb.start();
-				consoleOutput = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-				int exitCode = p.waitFor();
-				return (exitCode == 0 && outPng.isFile()) ? outPng : null;
+			@Override
+			protected void process(List<String> chunks) {
+				for (String line : chunks) {
+					logArea.append(line + System.lineSeparator());
+				}
+				logArea.setCaretPosition(logArea.getDocument()
+					.getLength());
 			}
 
 			@Override
 			protected void done() {
 				renderBtn.setEnabled(true);
-				logArea.setText(consoleOutput);
 				try {
-					File png = get();
-					if (png != null) {
-						ImageIcon icon = new ImageIcon(png.getAbsolutePath());
-						icon.getImage().flush();
+					PovrayIncludeLibrary.RenderResult res = get();
+					String report = (res.consoleOutput() != null && !res.consoleOutput()
+						.isBlank()) ? res.consoleOutput()
+								: "(Aucune sortie console ni fichier .log capture - code retour " + res.exitCode()
+										+ ")";
+					logArea.setText(report);
+					logArea.setCaretPosition(logArea.getDocument()
+						.getLength());
+
+					Path png = res.outputImage();
+					if (res.isSuccess() && png != null && Files.isRegularFile(png)) {
+						ImageIcon icon = new ImageIcon(png.toAbsolutePath()
+							.toString());
+						icon.getImage()
+							.flush();
 						previewPanel.setImage(icon.getImage());
 					} else {
 						previewPanel.setStatusText("Echec du rendu");
@@ -1333,10 +1472,185 @@ public final class PovTextureEditorDialog extends JDialog {
 					}
 				} catch (Exception ex) {
 					previewPanel.setStatusText("Erreur de rendu");
-					logArea.append("\nException : " + ex.getMessage());
+					logArea.append(System.lineSeparator() + "Exception : " + ex.getMessage());
 				}
 			}
 		}.execute();
+	}
+
+	private void openTextureListPatchDialog() {
+		String bufferText = (view != null && view.getBuffer() != null) ? view.getBuffer()
+			.getText(0, view.getBuffer()
+				.getLength()) : "";
+		List<PovrayIncludeLibrary.Mesh2TextureInfo> targets = PovrayIncludeLibrary.findMesh2TextureLists(bufferFile,
+				bufferText);
+
+		if (targets.isEmpty()) {
+			JOptionPane.showMessageDialog(this,
+					"Aucun bloc mesh2 contenant texture_list n'a ete trouve dans le buffer ni dans ses #include.",
+					"Patcher texture_list", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+
+		List<String> declaredTextures = new ArrayList<>(PovrayIncludeLibrary.parseDeclaredTextures(bufferText));
+		String currentEditorIdent = sanitizeIdent(nameField.getText());
+		if (!declaredTextures.contains(currentEditorIdent)
+				&& !"INCLUDE_REF".equals(pigmentModeCombo.getSelectedItem())) {
+			declaredTextures.add(0, currentEditorIdent);
+		}
+		for (int i = 0; i < includeTexturesModel.getSize(); i++) {
+			IncludeTextureEntry entry = includeTexturesModel.getElementAt(i);
+			if ("texture".equals(entry.kind()) && !declaredTextures.contains(entry.name())) {
+				declaredTextures.add(entry.name());
+			}
+		}
+
+		JDialog dlg = new JDialog(this, "Assigner textures sur texture_list (mesh2)", true);
+		dlg.setLayout(new BorderLayout(8, 8));
+		((JComponent) dlg.getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+		JComboBox<PovrayIncludeLibrary.Mesh2TextureInfo> meshCombo = new JComboBox<>(
+				targets.toArray(new PovrayIncludeLibrary.Mesh2TextureInfo[0]));
+		JCheckBox onlyUsedCheck = new JCheckBox("Slots utilises uniquement", true);
+		JButton applyCurrentToActiveBtn = new JButton("Appliquer " + currentEditorIdent + " aux slots actifs");
+		JLabel usageHintLabel = new JLabel();
+
+		JPanel slotsPanel = new JPanel(new GridBagLayout());
+		Map<Integer, JComboBox<String>> slotCombosByIndex = new LinkedHashMap<>();
+
+		Runnable rebuildSlots = () -> {
+			slotsPanel.removeAll();
+			slotCombosByIndex.clear();
+			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
+				.getSelectedItem();
+			if (selected == null) {
+				usageHintLabel.setText("");
+				return;
+			}
+			if (!selected.hasFaceTextureIndices()) {
+				usageHintLabel
+					.setText("Aucun index de texture par face detecte dans face_indices : affichage complet.");
+			} else {
+				usageHintLabel.setText("Slots actifs reperes : " + selected.usedSlotIndices());
+			}
+
+			GridBagConstraints gbc = baseGbc();
+			int row = 0;
+			boolean filterUsed = onlyUsedCheck.isSelected() && selected.hasFaceTextureIndices();
+			for (PovrayIncludeLibrary.Mesh2TextureSlot slot : selected.slots()) {
+				List<String> choices = new ArrayList<>();
+				choices.add("<conserver>");
+				choices.addAll(declaredTextures);
+				JComboBox<String> cb = new JComboBox<>(choices.toArray(new String[0]));
+				slotCombosByIndex.put(slot.index(), cb);
+
+				if (filterUsed && !slot.isUsed()) {
+					continue;
+				}
+				String label = slot.isUsed() ? "Slot [" + slot.index() + "] (" + slot.faceCount() + " faces) :"
+						: "Slot [" + slot.index() + "] (0 face - inutilise) :";
+				addRow(slotsPanel, gbc, row++, label, cb);
+			}
+			if (row == 0) {
+				addRow(slotsPanel, gbc, 0, "Info :", new JLabel("Aucun slot actif dans ce mesh2."));
+			}
+			slotsPanel.revalidate();
+			slotsPanel.repaint();
+		};
+
+		applyCurrentToActiveBtn.addActionListener(e -> {
+			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
+				.getSelectedItem();
+			if (selected == null) {
+				return;
+			}
+			Set<Integer> targetIndices = selected.hasFaceTextureIndices() ? selected.usedSlotIndices()
+					: slotCombosByIndex.keySet();
+			for (Integer idx : targetIndices) {
+				JComboBox<String> cb = slotCombosByIndex.get(idx);
+				if (cb != null) {
+					cb.setSelectedItem(currentEditorIdent);
+				}
+			}
+		});
+
+		meshCombo.addActionListener(e -> rebuildSlots.run());
+		onlyUsedCheck.addActionListener(e -> rebuildSlots.run());
+		rebuildSlots.run();
+
+		JPanel top = new JPanel(new BorderLayout(6, 6));
+		JPanel meshRow = new JPanel(new BorderLayout(6, 0));
+		meshRow.add(new JLabel("Objet mesh2 : "), BorderLayout.WEST);
+		meshRow.add(meshCombo, BorderLayout.CENTER);
+		JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+		actionRow.add(onlyUsedCheck);
+		actionRow.add(applyCurrentToActiveBtn);
+		actionRow.add(usageHintLabel);
+		top.add(meshRow, BorderLayout.NORTH);
+		top.add(actionRow, BorderLayout.SOUTH);
+
+		dlg.add(top, BorderLayout.NORTH);
+		dlg.add(new JScrollPane(slotsPanel), BorderLayout.CENTER);
+
+		JCheckBox backupCheck = new JCheckBox("Creer un fichier .bak (si .inc externe)", true);
+		JButton applyBtn = new JButton("Appliquer");
+		JButton cancelBtn = new JButton("Annuler");
+		cancelBtn.addActionListener(e -> dlg.dispose());
+
+		applyBtn.addActionListener(e -> {
+			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
+				.getSelectedItem();
+			if (selected == null) {
+				return;
+			}
+			Map<Integer, String> mapping = new LinkedHashMap<>();
+			for (Map.Entry<Integer, JComboBox<String>> entry : slotCombosByIndex.entrySet()) {
+				String chosen = (String) entry.getValue()
+					.getSelectedItem();
+				if (chosen != null && !"<conserver>".equals(chosen)) {
+					mapping.put(entry.getKey(), chosen);
+				}
+			}
+			if (mapping.isEmpty()) {
+				dlg.dispose();
+				return;
+			}
+
+			try {
+				if (selected.sourceFile() == null && view != null && view.getBuffer() != null && view.getBuffer()
+					.isEditable()) {
+					JEditBuffer buf = view.getBuffer();
+					String updated = PovrayIncludeLibrary.applyTextureListPatchToSource(bufferText, selected, mapping,
+							false);
+					buf.beginCompoundEdit();
+					try {
+						buf.remove(0, buf.getLength());
+						buf.insert(0, updated);
+					} finally {
+						buf.endCompoundEdit();
+					}
+				} else if (selected.sourceFile() != null) {
+					String incSource = Files.readString(selected.sourceFile(), StandardCharsets.UTF_8);
+					PovrayIncludeLibrary.applyTextureListPatchToSource(incSource, selected, mapping,
+							backupCheck.isSelected());
+				}
+				dlg.dispose();
+			} catch (Exception ex) {
+				JOptionPane.showMessageDialog(dlg, "Erreur lors du patch : " + ex.getMessage(), "Patcher texture_list",
+						JOptionPane.ERROR_MESSAGE);
+			}
+		});
+
+		JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+		bottom.add(backupCheck);
+		bottom.add(applyBtn);
+		bottom.add(cancelBtn);
+		dlg.add(bottom, BorderLayout.SOUTH);
+
+		dlg.pack();
+		dlg.setSize(Math.max(660, dlg.getWidth()), Math.min(540, Math.max(300, dlg.getHeight())));
+		dlg.setLocationRelativeTo(this);
+		dlg.setVisible(true);
 	}
 
 	private void insertIntoBuffer() {
@@ -1348,7 +1662,8 @@ public final class PovTextureEditorDialog extends JDialog {
 			return;
 		}
 		String text = povCodeArea.getText();
-		int caret = view.getTextArea().getCaretPosition();
+		int caret = view.getTextArea()
+			.getCaretPosition();
 		buf.beginCompoundEdit();
 		try {
 			buf.insert(caret, text);
@@ -1360,23 +1675,33 @@ public final class PovTextureEditorDialog extends JDialog {
 
 	private static void appendTrimmed(StringBuilder sb, String indent, String raw) {
 		if (raw != null && !raw.isBlank()) {
-			sb.append(indent).append(raw.trim()).append("\n");
+			sb.append(indent)
+				.append(raw.trim())
+				.append("\n");
 		}
 	}
 
 	private static void appendTransform(StringBuilder sb, String indent, String kw, String raw) {
 		if (raw != null && !raw.isBlank()) {
-			sb.append(indent).append(kw).append(" ").append(raw.trim()).append("\n");
+			sb.append(indent)
+				.append(kw)
+				.append(" ")
+				.append(raw.trim())
+				.append("\n");
 		}
 	}
 
 	private static String sanitizeIdent(String raw) {
-		String s = (raw == null || raw.isBlank()) ? "Tex_Custom" : raw.trim().replaceAll("[^A-Za-z0-9_]", "_");
+		String s = (raw == null || raw.isBlank()) ? "Tex_Custom"
+				: raw.trim()
+					.replaceAll("[^A-Za-z0-9_]", "_");
 		return (Character.isLetter(s.charAt(0)) || s.charAt(0) == '_') ? s : "T_" + s;
 	}
 
 	private static String escapePath(String p) {
-		return p == null ? "" : p.replace("\\", "/").replace("\"", "\\\"");
+		return p == null ? ""
+				: p.replace("\\", "/")
+					.replace("\"", "\\\"");
 	}
 
 	private static double d(JSpinner sp) {
