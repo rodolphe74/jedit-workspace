@@ -11,6 +11,7 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
+import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
@@ -77,7 +78,8 @@ public final class PovRevolutionProfileDialog extends JDialog {
 	private final List<Point2D.Double> points = new ArrayList<>();
 
 	public static void showDialog(View view) {
-		java.awt.Frame owner = (view != null) ? (java.awt.Frame) SwingUtilities.getWindowAncestor(view) : null;
+		Window win = (view != null) ? SwingUtilities.getWindowAncestor(view) : null;
+		java.awt.Frame owner = (win instanceof java.awt.Frame) ? (java.awt.Frame) win : null;
 		PovRevolutionProfileDialog dlg = new PovRevolutionProfileDialog(owner, view);
 		dlg.setVisible(true);
 	}
@@ -298,22 +300,27 @@ public final class PovRevolutionProfileDialog extends JDialog {
 			boolean mono = isStrictlyMonotonicY();
 			statusLabel.setText(mono ? "SOR valide : Y strictement monotone (" + n + " points)."
 					: "Attention SOR : Y non monotone ou duplique (erreur POV-Ray probable). Passez en lathe.");
-			sb.append("sor {\n    ").append(n);
+			sb.append(kind.keyword).append(" {\n    ").append(n);
 			for (Point2D.Double p : points) {
 				sb.append(",\n    <").append(fmt(p.x)).append(", ").append(fmt(p.y)).append(">");
 			}
 			sb.append("\n}\n");
 		} else {
+			String approxNote = ("quadratic_spline".equals(spline) || "cubic_spline".equals(spline))
+					? " — apercu approx. (POV-Ray = reference)"
+					: "";
+
 			if ("bezier_spline".equals(spline) && !isValidBezierCount(n)) {
 				statusLabel.setText("Erreur Bezier : " + n + " points (multiple de 4 requis : 4, 8, 12...).");
 			} else if ("cubic_spline".equals(spline) && n < 4) {
-				statusLabel.setText("cubic_spline : au moins 4 points recommandes (points 0 et N-1 = guides).");
+				statusLabel.setText(
+						"cubic_spline : au moins 4 points recommandes (points 0 et N-1 = guides)." + approxNote);
 			} else if ("quadratic_spline".equals(spline) && n < 3) {
-				statusLabel.setText("quadratic_spline : au moins 3 points recommandes (point 0 = guide).");
+				statusLabel.setText("quadratic_spline : au moins 3 points recommandes (point 0 = guide)." + approxNote);
 			} else {
-				statusLabel.setText("Lathe " + spline + " (" + n + " points).");
+				statusLabel.setText("Lathe " + spline + " (" + n + " points)." + approxNote);
 			}
-			sb.append("lathe {\n    ").append(spline).append(" ").append(n);
+			sb.append(kind.keyword).append(" {\n    ").append(spline).append(" ").append(n);
 			for (Point2D.Double p : points) {
 				sb.append(",\n    <").append(fmt(p.x)).append(", ").append(fmt(p.y)).append(">");
 			}
@@ -361,7 +368,10 @@ public final class PovRevolutionProfileDialog extends JDialog {
 	}
 
 	private static String sanitizeIdent(String raw) {
-		String s = (raw == null || raw.isBlank()) ? "Obj_Revolution" : raw.trim().replaceAll("[^A-Za-z0-9_]", "_");
+		String s = (raw == null) ? "" : raw.trim().replaceAll("[^A-Za-z0-9_]", "_").replaceAll("_+", "_");
+		if (s.isBlank()) {
+			return "Obj_Revolution";
+		}
 		return (Character.isLetter(s.charAt(0)) || s.charAt(0) == '_') ? s : "O_" + s;
 	}
 
@@ -597,10 +607,12 @@ public final class PovRevolutionProfileDialog extends JDialog {
 			if (kind == ShapeKind.LATHE && "cubic_spline".equals(spline) && n >= 4) {
 				drawCatmullRom(g2, w, h, signX, 1, n - 2);
 				drawGuideLinks(g2, w, h, signX, 0, 1, n - 2, n - 1);
+				drawEndClosure(g2, w, h, signX, n);
 				return;
 			}
 			if (kind == ShapeKind.LATHE && "quadratic_spline".equals(spline) && n >= 3) {
 				drawQuadraticSegments(g2, w, h, signX, color, strokeWidth);
+				drawEndClosure(g2, w, h, signX, n);
 				return;
 			}
 
@@ -614,6 +626,23 @@ public final class PovRevolutionProfileDialog extends JDialog {
 				}
 			}
 			g2.draw(path);
+		}
+
+		private void drawEndClosure(Graphics2D g2, int w, int h, double signX, int n) {
+			if (n < 2) {
+				return;
+			}
+			Point2D.Double prev = points.get(n - 2);
+			Point2D.Double last = points.get(n - 1);
+
+			Point pPrev = worldToScreen(new Point2D.Double(signX * prev.x, prev.y), w, h);
+			Point pLast = worldToScreen(new Point2D.Double(signX * last.x, last.y), w, h);
+
+			Stroke closureStroke = new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f,
+					new float[] { 4f, 4f }, 0f);
+			g2.setStroke(closureStroke);
+			g2.setColor(new Color(145, 225, 255, 150));
+			g2.drawLine(pPrev.x, pPrev.y, pLast.x, pLast.y);
 		}
 
 		private void drawBezierSegments(Graphics2D g2, int w, int h, double signX, Color color, float strokeWidth) {
@@ -644,30 +673,50 @@ public final class PovRevolutionProfileDialog extends JDialog {
 
 		private void drawQuadraticSegments(Graphics2D g2, int w, int h, double signX, Color color, float strokeWidth) {
 			int n = points.size();
+			if (n < 3) {
+				return;
+			}
+
+			// Guide d'entrée (0 -> 1) uniquement à titre indicatif
 			Stroke guideStroke = new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f,
 					new float[] { 3f, 5f }, 0f);
-			Stroke curveStroke = new BasicStroke(strokeWidth);
-
 			Point g0 = pt(0, w, h, signX);
 			Point p1 = pt(1, w, h, signX);
 			g2.setStroke(guideStroke);
 			g2.setColor(new Color(195, 200, 210, 120));
 			g2.drawLine(g0.x, g0.y, p1.x, p1.y);
 
+			// Spline quadratique uniforme (B-spline quadratique sur les points 0..n-1)
 			Path2D path = new Path2D.Double();
-			path.moveTo(p1.x, p1.y);
-			for (int i = 1; i + 1 < n; i++) {
-				Point prev = pt(i - 1, w, h, signX);
-				Point curr = pt(i, w, h, signX);
-				Point next = pt(i + 1, w, h, signX);
-				if (i == 1) {
-					Point mid = new Point((curr.x + next.x) / 2, (curr.y + next.y) / 2);
-					path.quadTo(prev.x, prev.y, mid.x, mid.y);
-				} else {
-					path.quadTo(curr.x, curr.y, next.x, next.y);
+			boolean started = false;
+			int steps = 24;
+
+			for (int i = 0; i + 2 < n; i++) {
+				Point2D.Double p0 = points.get(i);
+				Point2D.Double p1w = points.get(i + 1);
+				Point2D.Double p2 = points.get(i + 2);
+
+				for (int s = 0; s <= steps; s++) {
+					double t = s / (double) steps;
+					double t2 = t * t;
+					double b0 = 0.5 * (1.0 - t) * (1.0 - t);
+					double b1 = 0.5 * (-2.0 * t2 + 2.0 * t + 1.0);
+					double b2 = 0.5 * t2;
+
+					double x = b0 * p0.x + b1 * p1w.x + b2 * p2.x;
+					double y = b0 * p0.y + b1 * p1w.y + b2 * p2.y;
+
+					Point sp = worldToScreen(new Point2D.Double(signX * x, y), w, h);
+					if (!started) {
+						path.moveTo(sp.x, sp.y);
+						started = true;
+					} else {
+						path.lineTo(sp.x, sp.y);
+					}
 				}
 			}
-			g2.setStroke(curveStroke);
+
+			g2.setStroke(new BasicStroke(strokeWidth));
 			g2.setColor(color);
 			g2.draw(path);
 		}
@@ -708,10 +757,10 @@ public final class PovRevolutionProfileDialog extends JDialog {
 
 		private void drawGuideLinks(Graphics2D g2, int w, int h, double signX, int gStart, int pStart, int pEnd,
 				int gEnd) {
-			Stroke dash = new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f, new float[] { 3f, 5f },
+			Stroke dash = new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f, new float[] { 2f, 6f },
 					0f);
 			g2.setStroke(dash);
-			g2.setColor(new Color(195, 200, 210, 120));
+			g2.setColor(new Color(175, 185, 200, 95));
 			Point gs = pt(gStart, w, h, signX);
 			Point ps = pt(pStart, w, h, signX);
 			Point pe = pt(pEnd, w, h, signX);
