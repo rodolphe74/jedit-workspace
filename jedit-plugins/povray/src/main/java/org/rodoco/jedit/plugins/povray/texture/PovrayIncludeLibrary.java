@@ -178,8 +178,13 @@ public final class PovrayIncludeLibrary {
 		return results;
 	}
 
-	public static String applyTextureListPatchToSource(String source, Mesh2TextureInfo target,
-			Map<Integer, String> slotToDeclaredTexture, boolean createBackup) throws IOException {
+	/**
+	 * Patch pur en memoire : n'effectue aucune E/S disque. A utiliser dans les
+	 * boucles de patch multiples sur une source deja triee par listStart()
+	 * decroissant.
+	 */
+	public static String patchTextureListInSource(String source, Mesh2TextureInfo target,
+			Map<Integer, String> slotToDeclaredTexture) {
 		if (source == null || target == null || slotToDeclaredTexture == null || slotToDeclaredTexture.isEmpty()) {
 			return source;
 		}
@@ -206,9 +211,16 @@ public final class PovrayIncludeLibrary {
 		}
 		replacement.append("\n\t}");
 
-		String updated = source.substring(0, target.listStart()) + replacement + source.substring(target.listEnd());
+		return source.substring(0, target.listStart()) + replacement + source.substring(target.listEnd());
+	}
 
-		if (target.sourceFile() != null) {
+	public static String applyTextureListPatchToSource(String source, Mesh2TextureInfo target,
+			Map<Integer, String> slotToDeclaredTexture, boolean createBackup) throws IOException {
+		String updated = patchTextureListInSource(source, target, slotToDeclaredTexture);
+		if (updated == null || updated.equals(source)) {
+			return source;
+		}
+		if (target != null && target.sourceFile() != null) {
 			if (createBackup) {
 				Path bak = target.sourceFile()
 					.resolveSibling(target.sourceFile()

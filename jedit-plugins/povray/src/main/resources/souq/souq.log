@@ -1,0 +1,68 @@
+Parser Options
+  Input file: C:\Users\rodoc\Downloads\souq\souq.pov
+  Remove bounds........On 
+  Split unions.........Off
+  Library paths:
+    C:\Users\rodoc\OneDrive\Documents\POV-Ray\v3.7\include
+    C:\WINDOWS\Fonts
+  Clock value:    0.000  (Animation off)
+Image Output Options
+  Image resolution.....1920 by 1080 (rows 1 to 1080, columns 1 to 1920).
+  Output file..........C:\Users\rodoc\Downloads\souq\souq.png, 24 bpp PNG
+  Dithering............Off
+  Graphic display......Off
+  Mosaic preview.......Off
+  Continued trace......Off
+Information Output Options
+  All Streams to console..........On 
+  Debug Stream to console.........On 
+  Fatal Stream to console.........On 
+  Render Stream to console........On 
+  Statistics Stream to console....On 
+  Warning Stream to console.......On 
+----------------------------------------------------------------------------
+Parser Statistics
+----------------------------------------------------------------------------
+Finite Objects:          109
+Infinite Objects:          0
+Light Sources:             1
+Total:                   110
+----------------------------------------------------------------------------
+Parser Time
+  Parse Time:       0 hours  0 minutes  1 seconds (1.727 seconds)
+              using 1 thread(s) with 1.703 CPU-seconds total
+  Bounding Time:    0 hours  0 minutes  0 seconds (0.000 seconds)
+              using 1 thread(s) with 0.000 CPU-seconds total
+----------------------------------------------------------------------------
+Render Options
+  Quality:  9
+  Bounding boxes.......On   Bounding threshold: 3
+  Antialiasing.........On  (Method 1, Threshold 0.300, Depth 3, Jitter 1.00,
+ Gamma 2.50)
+----------------------------------------------------------------------------
+Render Statistics
+Image Resolution 1920 x 1080
+----------------------------------------------------------------------------
+Pixels:          2203680   Samples:         1167507   Smpls/Pxl: 0.53
+Rays:            3563360   Saved:              6557   Max Level: 4/5
+----------------------------------------------------------------------------
+Ray->Shape Intersection          Tests       Succeeded  Percentage
+----------------------------------------------------------------------------
+Mesh                          24778038         3223612     13.01
+Bounding Box                 582960192       166718586     28.60
+----------------------------------------------------------------------------
+Crackle Cache Queries:           19747
+Crackle Cache Hits:              19529 ( 99 percent)
+----------------------------------------------------------------------------
+Shadow Ray Tests:           1626200   Succeeded:                271379
+Shadow Cache Hits:           257379
+Reflected Rays:              192054
+Transmitted Rays:               119
+----------------------------------------------------------------------------
+Peak memory used:         181420032 bytes
+----------------------------------------------------------------------------
+Render Time:
+  Photon Time:      No photons
+  Radiosity Time:   No radiosity
+  Trace Time:       0 hours  0 minutes  1 seconds (1.009 seconds)
+              using 16 thread(s) with 14.993 CPU-seconds total

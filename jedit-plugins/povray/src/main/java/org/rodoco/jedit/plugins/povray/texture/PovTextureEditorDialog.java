@@ -18,17 +18,21 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
+import javax.swing.DefaultCellEditor;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
@@ -47,12 +51,16 @@ import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.TableModelEvent;
+import javax.swing.table.DefaultTableModel;
 
 import org.gjt.sp.jedit.View;
 import org.gjt.sp.jedit.buffer.JEditBuffer;
@@ -61,8 +69,32 @@ import org.rodoco.jedit.plugins.povray.PovrayConfig;
 public final class PovTextureEditorDialog extends JDialog {
 
 	private static final long serialVersionUID = 4287449043514710548L;
-	private static final Set<String> BLOCK_PATTERNS = Set.of("checker", "brick", "hexagon");
+	private static final Set<String> TWO_COLOR_PATTERNS = Set.of("checker", "brick");
+	private static final Set<String> THREE_COLOR_PATTERNS = Set.of("hexagon");
 	private static final Set<String> NON_MAP_NORMAL_PATTERNS = Set.of("bumps", "dents", "quilted", "wrinkles");
+	private static final Pattern MAP_ENTRY_PATTERN = Pattern
+		.compile("\\[\\s*[-+]?(?:\\d+\\.?\\d*|\\.\\d+)\\s+([^\\]]+?)\\s*\\]");
+	private static final Pattern SIMPLE_TEXTURE_REF_PATTERN = Pattern
+		.compile("^\\s*texture\\s*\\{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\s*$");
+
+	private static final Map<String, String> PATTERN_HINTS = Map
+		.ofEntries(Map.entry("checker", "Motif discret 2 couleurs (pas de color_map)."), Map.entry("brick",
+				"Motif brique 2 couleurs : renseignez p.ex. brick_size <0.25,0.0525,0.125> mortar 0.01 dans Spec motif."),
+				Map.entry("hexagon", "Motif hexagonal 3 couleurs (pas de color_map)."),
+				Map.entry("average",
+						"Moyenne ponderee : utilise generalement pigment_map { [poids pigment { ... }] ... }."),
+				Map.entry("density_file", "Spec motif requis : df3 \"fichier.df3\" interpolate 1"),
+				Map.entry("facets", "Spec motif optionnel : coords 0.5 ou size 0.2"),
+				Map.entry("fractal", "Spec motif requis : mandel 25 (ou julia <0.353,0.288>, 25) interior 1, 1"),
+				Map.entry("function", "Spec motif requis : { x*x + y*y }"),
+				Map.entry("function_image", "Spec motif requis : 256, 256 { sin(x*10)*cos(y*10) }"),
+				Map.entry("image_pattern", "Spec motif requis : png \"masque.png\" map_type 0 interpolate 2"),
+				Map.entry("object", "Spec motif requis : { MonObjet } suivi de 2 couleurs ou d'un map."),
+				Map.entry("pigment", "Spec motif requis : { bozo color_map { ... } }"),
+				Map.entry("quilted", "Spec motif optionnel : control0 1.0 control1 1.0"),
+				Map.entry("slope", "Spec motif requis : { <0, 1, 0> } (direction de pente)"),
+				Map.entry("spiral1", "Spec motif requis : 4 (nombre de bras)"),
+				Map.entry("spiral2", "Spec motif requis : 4 (nombre de bras)"));
 
 	private static final Map<String, String> WARP_PRESETS = Map.of("black_hole", "<0,0,0>, 0.5 strength 1.0 falloff 2",
 			"repeat", "2*x offset z*0.05 flip <0,0,0>", "turbulence", "0.5 octaves 6 lambda 2.0 omega 0.5", "scale",
@@ -78,6 +110,39 @@ public final class PovTextureEditorDialog extends JDialog {
 		@Override
 		public String toString() {
 			return name + " [" + includeFile + "]";
+		}
+	}
+
+	private static final class ActiveSlotRow {
+		final String meshKey;
+		final String meshLabel;
+		final PovrayIncludeLibrary.Mesh2TextureInfo info;
+		final int slotIndex;
+		final int faceCount;
+		final String originalTexture;
+		final boolean isSimpleIdentifier;
+		String currentTexture;
+
+		ActiveSlotRow(String meshKey, String meshLabel, PovrayIncludeLibrary.Mesh2TextureInfo info, int slotIndex,
+				int faceCount, String originalTexture, boolean isSimpleIdentifier) {
+			this.meshKey = meshKey;
+			this.meshLabel = meshLabel;
+			this.info = info;
+			this.slotIndex = slotIndex;
+			this.faceCount = faceCount;
+			this.originalTexture = originalTexture;
+			this.isSimpleIdentifier = isSimpleIdentifier;
+			this.currentTexture = originalTexture;
+		}
+
+		boolean isModified() {
+			if (currentTexture == null || currentTexture.isBlank()) {
+				return false;
+			}
+			if (!isSimpleIdentifier) {
+				return !Objects.equals(originalTexture, currentTexture);
+			}
+			return !Objects.equals(originalTexture, currentTexture);
 		}
 	}
 
@@ -143,12 +208,30 @@ public final class PovTextureEditorDialog extends JDialog {
 	// Onglet Pigment
 	private final JComboBox<String> pigmentModeCombo = new JComboBox<>(
 			new String[] { "COLOR_RGB", "COLOR_RGBT", "COLOR_RGBF", "PATTERN_MAP", "IMAGE_MAP", "INCLUDE_REF" });
-	private final JButton colorPickerBtn = new JButton("Choisir couleur");
+
+	// Couleur 1
+	private final JButton colorPickerBtn = new JButton("Couleur 1");
 	private final JSpinner rSpinner = new JSpinner(new SpinnerNumberModel(0.75, 0.0, 1.0, 0.05));
 	private final JSpinner gSpinner = new JSpinner(new SpinnerNumberModel(0.75, 0.0, 1.0, 0.05));
 	private final JSpinner bSpinner = new JSpinner(new SpinnerNumberModel(0.75, 0.0, 1.0, 0.05));
 	private final JSpinner alphaSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, 1.0, 0.05));
+
+	// Couleur 2
+	private final JButton color2PickerBtn = new JButton("Couleur 2");
+	private final JSpinner r2Spinner = new JSpinner(new SpinnerNumberModel(0.88, 0.0, 1.0, 0.05));
+	private final JSpinner g2Spinner = new JSpinner(new SpinnerNumberModel(0.88, 0.0, 1.0, 0.05));
+	private final JSpinner b2Spinner = new JSpinner(new SpinnerNumberModel(0.90, 0.0, 1.0, 0.05));
+
+	// Couleur 3
+	private final JButton color3PickerBtn = new JButton("Couleur 3");
+	private final JSpinner r3Spinner = new JSpinner(new SpinnerNumberModel(0.25, 0.0, 1.0, 0.05));
+	private final JSpinner g3Spinner = new JSpinner(new SpinnerNumberModel(0.45, 0.0, 1.0, 0.05));
+	private final JSpinner b3Spinner = new JSpinner(new SpinnerNumberModel(0.70, 0.0, 1.0, 0.05));
+
+	private final JButton addColorMapEntryBtn = new JButton("+");
+
 	private final JComboBox<String> patternCombo = new JComboBox<>(POV37_PATTERNS);
+	private final JLabel patternHintLabel = new JLabel(" ");
 	private final JTextField patternExtraField = new JTextField("", 30);
 	private final JSpinner agateTurbSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, 10.0, 0.1));
 	private final JCheckBox agateTurbEnabledCheck = new JCheckBox("agate_turb", false);
@@ -167,7 +250,7 @@ public final class PovTextureEditorDialog extends JDialog {
 	private final JSpinner interpolateSpinner = new JSpinner(new SpinnerNumberModel(2, 0, 4, 1));
 	private final JTextField pigmentTransField = new JTextField("", 30);
 
-	// Modificateurs de motif (POV 3.7 2.5.12)
+	// Modificateurs de motif
 	private final JSpinner frequencySpinner = new JSpinner(new SpinnerNumberModel(1.0, -100.0, 100.0, 0.25));
 	private final JCheckBox frequencyEnabledCheck = new JCheckBox("frequency", false);
 	private final JSpinner phaseSpinner = new JSpinner(new SpinnerNumberModel(0.0, -100.0, 100.0, 0.05));
@@ -258,7 +341,7 @@ public final class PovTextureEditorDialog extends JDialog {
 		rebuildPovCodeFromForm();
 
 		pack();
-		setMinimumSize(new Dimension(1080, 720));
+		setMinimumSize(new Dimension(1120, 760));
 		setLocationRelativeTo(owner);
 	}
 
@@ -292,7 +375,7 @@ public final class PovTextureEditorDialog extends JDialog {
 		codePanel.add(new JScrollPane(povCodeArea), BorderLayout.CENTER);
 
 		JSplitPane leftSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tabs, codePanel);
-		leftSplit.setResizeWeight(0.56);
+		leftSplit.setResizeWeight(0.58);
 
 		JPanel rightPanel = new JPanel(new BorderLayout(6, 6));
 		rightPanel.setBorder(BorderFactory.createTitledBorder("Apercu 1:1 (cube, sphere, tore, cone)"));
@@ -349,9 +432,34 @@ public final class PovTextureEditorDialog extends JDialog {
 		rgbPanel.add(bSpinner);
 		rgbPanel.add(new JLabel("T/F"));
 		rgbPanel.add(alphaSpinner);
-		addRow(p, gbc, row++, "Couleur :", rgbPanel);
+		addRow(p, gbc, row++, "Couleur 1 :", rgbPanel);
 
-		addRow(p, gbc, row++, "Motif (3.7) :", patternCombo);
+		JPanel rgb2Panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+		rgb2Panel.add(color2PickerBtn);
+		rgb2Panel.add(new JLabel("R"));
+		rgb2Panel.add(r2Spinner);
+		rgb2Panel.add(new JLabel("G"));
+		rgb2Panel.add(g2Spinner);
+		rgb2Panel.add(new JLabel("B"));
+		rgb2Panel.add(b2Spinner);
+		addRow(p, gbc, row++, "Couleur 2 (tuile/mortier) :", rgb2Panel);
+
+		JPanel rgb3Panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+		rgb3Panel.add(color3PickerBtn);
+		rgb3Panel.add(new JLabel("R"));
+		rgb3Panel.add(r3Spinner);
+		rgb3Panel.add(new JLabel("G"));
+		rgb3Panel.add(g3Spinner);
+		rgb3Panel.add(new JLabel("B"));
+		rgb3Panel.add(b3Spinner);
+		addRow(p, gbc, row++, "Couleur 3 (hexagon) :", rgb3Panel);
+
+		JPanel patternTopPanel = new JPanel(new BorderLayout(8, 0));
+		patternTopPanel.add(patternCombo, BorderLayout.WEST);
+		patternHintLabel.setFont(patternHintLabel.getFont()
+			.deriveFont(Font.ITALIC, 11f));
+		patternTopPanel.add(patternHintLabel, BorderLayout.CENTER);
+		addRow(p, gbc, row++, "Motif (3.7) :", patternTopPanel);
 
 		JPanel agatePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
 		agatePanel.add(agateTurbEnabledCheck);
@@ -363,6 +471,9 @@ public final class PovTextureEditorDialog extends JDialog {
 		JPanel mapPanel = new JPanel(new BorderLayout(6, 0));
 		mapPanel.add(mapKindCombo, BorderLayout.WEST);
 		mapPanel.add(colorMapField, BorderLayout.CENTER);
+		addColorMapEntryBtn.setToolTipText("Ajouter une entree color_map via le selecteur de couleur");
+		addColorMapEntryBtn.setMargin(new Insets(2, 8, 2, 8));
+		mapPanel.add(addColorMapEntryBtn, BorderLayout.EAST);
 		addRow(p, gbc, row++, "Carte (map) :", mapPanel);
 
 		JPanel imgPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
@@ -637,6 +748,22 @@ public final class PovTextureEditorDialog extends JDialog {
 		panel.add(comp, gbc);
 	}
 
+	private void wireColorPicker(JButton btn, String title, JSpinner rSp, JSpinner gSp, JSpinner bSp,
+			Runnable onFormChange) {
+		btn.addActionListener(e -> {
+			Color initial = new Color(clampByte(d(rSp)), clampByte(d(gSp)), clampByte(d(bSp)));
+			Color chosen = JColorChooser.showDialog(this, title, initial);
+			if (chosen != null) {
+				syncingUi = true;
+				rSp.setValue(chosen.getRed() / 255.0);
+				gSp.setValue(chosen.getGreen() / 255.0);
+				bSp.setValue(chosen.getBlue() / 255.0);
+				syncingUi = false;
+				onFormChange.run();
+			}
+		});
+	}
+
 	private void wireEvents() {
 		Runnable onFormChange = () -> {
 			updatePigmentControlsState();
@@ -682,6 +809,24 @@ public final class PovTextureEditorDialog extends JDialog {
 			}
 		});
 
+		patternCombo.addActionListener(e -> {
+			if (syncingUi) {
+				return;
+			}
+			String pat = (String) patternCombo.getSelectedItem();
+			if ("average".equals(pat)) {
+				syncingUi = true;
+				mapKindCombo.setSelectedItem("pigment_map");
+				if (colorMapField.getText()
+					.trim()
+					.startsWith("[0.0 color rgb")) {
+					colorMapField.setText("[1.0 pigment { bozo }] [1.0 pigment { granite }]");
+				}
+				syncingUi = false;
+			}
+			onFormChange.run();
+		});
+
 		warpTypeCombo.addActionListener(e -> {
 			if (syncingUi) {
 				return;
@@ -699,18 +844,10 @@ public final class PovTextureEditorDialog extends JDialog {
 			onFormChange.run();
 		});
 
-		colorPickerBtn.addActionListener(e -> {
-			Color initial = new Color(clampByte(d(rSpinner)), clampByte(d(gSpinner)), clampByte(d(bSpinner)));
-			Color chosen = JColorChooser.showDialog(this, "Couleur du pigment", initial);
-			if (chosen != null) {
-				syncingUi = true;
-				rSpinner.setValue(chosen.getRed() / 255.0);
-				gSpinner.setValue(chosen.getGreen() / 255.0);
-				bSpinner.setValue(chosen.getBlue() / 255.0);
-				syncingUi = false;
-				onFormChange.run();
-			}
-		});
+		wireColorPicker(colorPickerBtn, "Couleur 1 du pigment", rSpinner, gSpinner, bSpinner, onFormChange);
+		wireColorPicker(color2PickerBtn, "Couleur 2 (tuile / mortier)", r2Spinner, g2Spinner, b2Spinner, onFormChange);
+		wireColorPicker(color3PickerBtn, "Couleur 3 (hexagon)", r3Spinner, g3Spinner, b3Spinner, onFormChange);
+		addColorMapEntryBtn.addActionListener(e -> appendColorToColorMap());
 
 		DocumentListener docListener = new DocumentListener() {
 			@Override
@@ -739,7 +876,7 @@ public final class PovTextureEditorDialog extends JDialog {
 				.addDocumentListener(docListener);
 		}
 
-		for (JComboBox<?> cb : List.of(pigmentModeCombo, patternCombo, mapKindCombo, imageTypeCombo, mapTypeCombo,
+		for (JComboBox<?> cb : List.of(pigmentModeCombo, mapKindCombo, imageTypeCombo, mapTypeCombo,
 				imageAlphaModeCombo, waveFormCombo, normalPatternCombo)) {
 			cb.addActionListener(e -> {
 				if (!syncingUi)
@@ -756,11 +893,12 @@ public final class PovTextureEditorDialog extends JDialog {
 			});
 		}
 
-		for (JSpinner sp : List.of(rSpinner, gSpinner, bSpinner, alphaSpinner, agateTurbSpinner, interpolateSpinner,
-				frequencySpinner, phaseSpinner, polyWaveSpinner, turbOctavesSpinner, turbLambdaSpinner,
-				turbOmegaSpinner, bumpSizeSpinner, normalAccuracySpinner, ambientSpinner, emissionSpinner,
-				diffuseSpinner, brillianceSpinner, highlightSpinner, highlightSizeSpinner, reflMinSpinner,
-				reflMaxSpinner, reflExponentSpinner, iridAmountSpinner, iridThicknessSpinner)) {
+		for (JSpinner sp : List.of(rSpinner, gSpinner, bSpinner, alphaSpinner, r2Spinner, g2Spinner, b2Spinner,
+				r3Spinner, g3Spinner, b3Spinner, agateTurbSpinner, interpolateSpinner, frequencySpinner, phaseSpinner,
+				polyWaveSpinner, turbOctavesSpinner, turbLambdaSpinner, turbOmegaSpinner, bumpSizeSpinner,
+				normalAccuracySpinner, ambientSpinner, emissionSpinner, diffuseSpinner, brillianceSpinner,
+				highlightSpinner, highlightSizeSpinner, reflMinSpinner, reflMaxSpinner, reflExponentSpinner,
+				iridAmountSpinner, iridThicknessSpinner)) {
 			sp.addChangeListener(e -> {
 				if (!syncingUi)
 					onFormChange.run();
@@ -787,6 +925,84 @@ public final class PovTextureEditorDialog extends JDialog {
 
 		renderBtn.addActionListener(e -> startSphereRender());
 		insertBtn.addActionListener(e -> insertIntoBuffer());
+	}
+
+	private void appendColorToColorMap() {
+		if (!"color_map".equals(mapKindCombo.getSelectedItem())) {
+			syncingUi = true;
+			mapKindCombo.setSelectedItem("color_map");
+			syncingUi = false;
+		}
+
+		Color initial = new Color(clampByte(d(rSpinner)), clampByte(d(gSpinner)), clampByte(d(bSpinner)));
+		Color chosen = JColorChooser.showDialog(this, "Ajouter une couleur au color_map", initial);
+		if (chosen == null) {
+			return;
+		}
+
+		String current = normalizeColorMap(colorMapField.getText());
+		List<String> colorSpecs = extractColorMapSpecs(current);
+
+		String newSpec = String.format(Locale.ROOT, "color rgb <%s, %s, %s>", fmt(chosen.getRed() / 255.0),
+				fmt(chosen.getGreen() / 255.0), fmt(chosen.getBlue() / 255.0));
+		colorSpecs.add(newSpec);
+
+		String redistributed = redistributeColorMapStops(colorSpecs);
+
+		syncingUi = true;
+		colorMapField.setText(redistributed);
+		rSpinner.setValue(chosen.getRed() / 255.0);
+		gSpinner.setValue(chosen.getGreen() / 255.0);
+		bSpinner.setValue(chosen.getBlue() / 255.0);
+		syncingUi = false;
+
+		updatePigmentControlsState();
+		if (!rawOverrideCheck.isSelected()) {
+			rebuildPovCodeFromForm();
+		}
+	}
+
+	private static List<String> extractColorMapSpecs(String raw) {
+		List<String> specs = new ArrayList<>();
+		if (raw == null || raw.isBlank()) {
+			return specs;
+		}
+		Matcher m = MAP_ENTRY_PATTERN.matcher(raw);
+		while (m.find()) {
+			String spec = m.group(1)
+				.trim();
+			if (!spec.isEmpty()) {
+				specs.add(spec);
+			}
+		}
+		if (specs.isEmpty()) {
+			String fallback = raw.replaceAll("[\\[\\]]", " ")
+				.trim();
+			if (!fallback.isEmpty()) {
+				specs.add(fallback);
+			}
+		}
+		return specs;
+	}
+
+	private static String redistributeColorMapStops(List<String> specs) {
+		int n = specs.size();
+		if (n == 0) {
+			return "";
+		}
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < n; i++) {
+			double stop = (n == 1) ? 0.0 : (double) i / (n - 1);
+			if (i > 0) {
+				sb.append(' ');
+			}
+			sb.append('[')
+				.append(String.format(Locale.ROOT, "%.2f", stop))
+				.append(' ')
+				.append(specs.get(i))
+				.append(']');
+		}
+		return sb.toString();
 	}
 
 	private void scanIncludeTextures() {
@@ -912,7 +1128,9 @@ public final class PovTextureEditorDialog extends JDialog {
 		boolean isColor = mode != null && mode.startsWith("COLOR_");
 		boolean isAlpha = "COLOR_RGBT".equals(mode) || "COLOR_RGBF".equals(mode);
 		boolean isPattern = "PATTERN_MAP".equals(mode);
-		boolean isBlock = isPattern && isTwoColorTilePattern(pattern);
+		boolean isTwoColor = isPattern && isTwoColorTilePattern(pattern);
+		boolean isThreeColor = isPattern && isThreeColorTilePattern(pattern);
+		boolean isDiscreteTile = isTwoColor || isThreeColor;
 		boolean isImage = "IMAGE_MAP".equals(mode);
 		boolean imageAlphaActive = isImage && !"Aucun".equals(imageAlphaModeCombo.getSelectedItem());
 
@@ -926,21 +1144,39 @@ public final class PovTextureEditorDialog extends JDialog {
 		warpDownBtn.setEnabled(hasWarpItems);
 		warpDelBtn.setEnabled(hasWarpItems);
 
-		colorPickerBtn.setEnabled(isColor || isBlock);
-		rSpinner.setEnabled(isColor || isBlock);
-		gSpinner.setEnabled(isColor || isBlock);
-		bSpinner.setEnabled(isColor || isBlock);
+		boolean c1Active = isColor || isDiscreteTile;
+		colorPickerBtn.setEnabled(c1Active);
+		rSpinner.setEnabled(c1Active);
+		gSpinner.setEnabled(c1Active);
+		bSpinner.setEnabled(c1Active);
 		alphaSpinner.setEnabled(isAlpha || imageAlphaActive);
 
+		boolean c2Active = isTwoColor || isThreeColor;
+		color2PickerBtn.setEnabled(c2Active);
+		r2Spinner.setEnabled(c2Active);
+		g2Spinner.setEnabled(c2Active);
+		b2Spinner.setEnabled(c2Active);
+
+		color3PickerBtn.setEnabled(isThreeColor);
+		r3Spinner.setEnabled(isThreeColor);
+		g3Spinner.setEnabled(isThreeColor);
+		b3Spinner.setEnabled(isThreeColor);
+
 		patternCombo.setEnabled(isPattern);
+		patternHintLabel.setText(
+				isPattern ? PATTERN_HINTS.getOrDefault(pattern, "Motif continu avec color_map / pigment_map.") : " ");
 		agateTurbEnabledCheck.setEnabled(isPattern && "agate".equals(pattern));
 		agateTurbSpinner.setEnabled(isPattern && "agate".equals(pattern) && agateTurbEnabledCheck.isSelected());
-		patternExtraField.setEnabled(isPattern && !isBlock);
 
-		mapKindCombo.setEnabled(isPattern && !isBlock);
-		colorMapField.setEnabled(isPattern && !isBlock);
+		boolean allowExtra = isPattern && !"checker".equals(pattern) && !"hexagon".equals(pattern);
+		patternExtraField.setEnabled(allowExtra);
 
-		boolean allowWaveFreqPhase = isPattern && !isBlock;
+		boolean mapEnabled = isPattern && !isDiscreteTile;
+		mapKindCombo.setEnabled(mapEnabled);
+		colorMapField.setEnabled(mapEnabled);
+		addColorMapEntryBtn.setEnabled(mapEnabled && "color_map".equals(mapKindCombo.getSelectedItem()));
+
+		boolean allowWaveFreqPhase = isPattern && !isDiscreteTile;
 		frequencyEnabledCheck.setEnabled(allowWaveFreqPhase);
 		frequencySpinner.setEnabled(allowWaveFreqPhase && frequencyEnabledCheck.isSelected());
 		phaseEnabledCheck.setEnabled(allowWaveFreqPhase);
@@ -1069,7 +1305,6 @@ public final class PovTextureEditorDialog extends JDialog {
 			.append(ident)
 			.append(" = texture {\n");
 
-		// Pigment
 		sb.append("    pigment {\n");
 		if ("IMAGE_MAP".equals(mode)) {
 			String rawImgPath = imagePathField.getText()
@@ -1122,7 +1357,6 @@ public final class PovTextureEditorDialog extends JDialog {
 			sb.append("        ")
 				.append(pattern)
 				.append("\n");
-			appendTrimmed(sb, "        ", patternExtraField.getText());
 
 			if ("agate".equals(pattern) && agateTurbEnabledCheck.isSelected()) {
 				sb.append("        agate_turb ")
@@ -1130,7 +1364,7 @@ public final class PovTextureEditorDialog extends JDialog {
 					.append("\n");
 			}
 
-			if (isTwoColorTilePattern(pattern)) {
+			if (isThreeColorTilePattern(pattern)) {
 				sb.append("        color rgb <")
 					.append(fmt(d(rSpinner)))
 					.append(", ")
@@ -1138,8 +1372,40 @@ public final class PovTextureEditorDialog extends JDialog {
 					.append(", ")
 					.append(fmt(d(bSpinner)))
 					.append(">,\n");
-				sb.append("        color rgb <0.8800, 0.8800, 0.9000>\n");
+				sb.append("        color rgb <")
+					.append(fmt(d(r2Spinner)))
+					.append(", ")
+					.append(fmt(d(g2Spinner)))
+					.append(", ")
+					.append(fmt(d(b2Spinner)))
+					.append(">,\n");
+				sb.append("        color rgb <")
+					.append(fmt(d(r3Spinner)))
+					.append(", ")
+					.append(fmt(d(g3Spinner)))
+					.append(", ")
+					.append(fmt(d(b3Spinner)))
+					.append(">\n");
+			} else if (isTwoColorTilePattern(pattern)) {
+				sb.append("        color rgb <")
+					.append(fmt(d(rSpinner)))
+					.append(", ")
+					.append(fmt(d(gSpinner)))
+					.append(", ")
+					.append(fmt(d(bSpinner)))
+					.append(">,\n");
+				sb.append("        color rgb <")
+					.append(fmt(d(r2Spinner)))
+					.append(", ")
+					.append(fmt(d(g2Spinner)))
+					.append(", ")
+					.append(fmt(d(b2Spinner)))
+					.append(">\n");
+				if ("brick".equals(pattern)) {
+					appendTrimmed(sb, "        ", patternExtraField.getText());
+				}
 			} else {
+				appendTrimmed(sb, "        ", patternExtraField.getText());
 				String cm = normalizeColorMap(colorMapField.getText());
 				if (!cm.isEmpty()) {
 					sb.append("        ")
@@ -1226,7 +1492,6 @@ public final class PovTextureEditorDialog extends JDialog {
 		appendTrimmed(sb, "        ", pigmentTransField.getText());
 		sb.append("    }\n");
 
-		// Normal
 		if (normalEnabledCheck.isSelected()) {
 			sb.append("    normal {\n");
 			String npat = (String) normalPatternCombo.getSelectedItem();
@@ -1253,7 +1518,6 @@ public final class PovTextureEditorDialog extends JDialog {
 			sb.append("    }\n");
 		}
 
-		// Finish
 		sb.append("    finish {\n");
 		sb.append("        ambient ")
 			.append(fmt(d(ambientSpinner)))
@@ -1304,7 +1568,6 @@ public final class PovTextureEditorDialog extends JDialog {
 		}
 		sb.append("    }\n");
 
-		// Transformations globales
 		appendTransform(sb, "    ", "scale", texScaleField.getText());
 		appendTransform(sb, "    ", "rotate", texRotateField.getText());
 		appendTransform(sb, "    ", "translate", texTranslateField.getText());
@@ -1349,7 +1612,11 @@ public final class PovTextureEditorDialog extends JDialog {
 	}
 
 	private static boolean isTwoColorTilePattern(String pattern) {
-		return pattern != null && BLOCK_PATTERNS.contains(pattern);
+		return pattern != null && TWO_COLOR_PATTERNS.contains(pattern);
+	}
+
+	private static boolean isThreeColorTilePattern(String pattern) {
+		return pattern != null && THREE_COLOR_PATTERNS.contains(pattern);
 	}
 
 	private String buildPreviewScene() {
@@ -1387,22 +1654,18 @@ public final class PovTextureEditorDialog extends JDialog {
 		sb.append("background { color rgb <0.16, 0.18, 0.22> }\n");
 		sb.append("plane { y, -2.5 pigment { color rgb <0.28, 0.30, 0.34> } finish { ambient 0.1 diffuse 0.6 } }\n\n");
 
-		// 1. Cube (haut gauche)
 		sb.append("box { <-0.95, -0.95, -0.95>, <0.95, 0.95, 0.95> ")
 			.append(texClause)
 			.append(" scale 0.82 translate <-1.35, 1.15, 0> }\n");
 
-		// 2. Sphere (haut droite)
 		sb.append("sphere { <0, 0, 0>, 0.86 ")
 			.append(texClause)
 			.append(" translate <1.35, 1.15, 0> }\n");
 
-		// 3. Tore (bas gauche)
 		sb.append("torus { 0.68, 0.26 ")
 			.append(texClause)
 			.append(" rotate <58, 18, 0> translate <-1.35, -1.10, 0> }\n");
 
-		// 4. Cone (bas droite)
 		sb.append("cone { <0, -0.88, 0>, 0.85, <0, 0.88, 0>, 0.05 ")
 			.append(texClause)
 			.append(" translate <1.35, -1.10, 0> }\n");
@@ -1478,6 +1741,77 @@ public final class PovTextureEditorDialog extends JDialog {
 		}.execute();
 	}
 
+	private static String meshTargetKey(PovrayIncludeLibrary.Mesh2TextureInfo info) {
+		String src = info.sourceFile() != null ? info.sourceFile()
+			.toAbsolutePath()
+			.normalize()
+			.toString() : "<buffer>";
+		return src + "#" + info.listStart() + ":" + info.listEnd() + ":" + info.identifier();
+	}
+
+	private static void sortTargetsDescending(List<PovrayIncludeLibrary.Mesh2TextureInfo> list) {
+		if (list == null || list.size() <= 1) {
+			return;
+		}
+		list.sort((a, b) -> Integer.compare(b.listStart(), a.listStart()));
+	}
+
+	private static String applyPatchesDescending(String source, List<PovrayIncludeLibrary.Mesh2TextureInfo> targets,
+			Map<String, Map<Integer, String>> stagedMappingsByKey) {
+		String current = source;
+		int prevStart = Integer.MAX_VALUE;
+		for (PovrayIncludeLibrary.Mesh2TextureInfo info : targets) {
+			if (info.listEnd() > prevStart) {
+				throw new IllegalStateException("Chevauchement de texture_list sur " + info.identifier());
+			}
+			Map<Integer, String> mapping = stagedMappingsByKey.get(meshTargetKey(info));
+			current = PovrayIncludeLibrary.patchTextureListInSource(current, info, mapping);
+			prevStart = info.listStart();
+		}
+		return current;
+	}
+
+	private static List<String> extractSourceTextures(String source, List<String> fallbackDeclared,
+			DefaultComboBoxModel<IncludeTextureEntry> includeModel, String currentEditorIdent,
+			boolean includeEditorIdent) {
+		Set<String> found = new LinkedHashSet<>();
+		if (source != null && !source.isEmpty()) {
+			String stripped = source.replaceAll("(?s)/\\*.*?\\*/", " ")
+				.replaceAll("//[^\\r\\n]*", " ");
+			Matcher decl = Pattern.compile(
+					"(?m)^\\s*#(?:declare|local)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(?:texture|material|pigment)\\b")
+				.matcher(stripped);
+			while (decl.find()) {
+				found.add(decl.group(1));
+			}
+			Matcher ref = Pattern.compile("\\btexture\\s*\\{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\}")
+				.matcher(stripped);
+			while (ref.find()) {
+				found.add(ref.group(1));
+			}
+		}
+		if (fallbackDeclared != null) {
+			found.addAll(fallbackDeclared);
+		}
+		if (includeModel != null) {
+			for (int i = 0; i < includeModel.getSize(); i++) {
+				IncludeTextureEntry entry = includeModel.getElementAt(i);
+				if (entry != null && "texture".equals(entry.kind())) {
+					found.add(entry.name());
+				}
+			}
+		}
+		List<String> ordered = new ArrayList<>();
+		if (includeEditorIdent && currentEditorIdent != null && !currentEditorIdent.isBlank()) {
+			ordered.add(currentEditorIdent);
+		}
+		List<String> rest = new ArrayList<>(found);
+		rest.removeAll(ordered);
+		rest.sort(String.CASE_INSENSITIVE_ORDER);
+		ordered.addAll(rest);
+		return ordered;
+	}
+
 	private void openTextureListPatchDialog() {
 		String bufferText = (view != null && view.getBuffer() != null) ? view.getBuffer()
 			.getText(0, view.getBuffer()
@@ -1492,105 +1826,123 @@ public final class PovTextureEditorDialog extends JDialog {
 			return;
 		}
 
-		List<String> declaredTextures = new ArrayList<>(PovrayIncludeLibrary.parseDeclaredTextures(bufferText));
+		List<String> declared = PovrayIncludeLibrary.parseDeclaredTextures(bufferText);
 		String currentEditorIdent = sanitizeIdent(nameField.getText());
-		if (!declaredTextures.contains(currentEditorIdent)
-				&& !"INCLUDE_REF".equals(pigmentModeCombo.getSelectedItem())) {
-			declaredTextures.add(0, currentEditorIdent);
-		}
-		for (int i = 0; i < includeTexturesModel.getSize(); i++) {
-			IncludeTextureEntry entry = includeTexturesModel.getElementAt(i);
-			if ("texture".equals(entry.kind()) && !declaredTextures.contains(entry.name())) {
-				declaredTextures.add(entry.name());
-			}
-		}
+		boolean includeEditorIdent = !"INCLUDE_REF".equals(pigmentModeCombo.getSelectedItem());
+		List<String> availableTextures = extractSourceTextures(bufferText, declared, includeTexturesModel,
+				currentEditorIdent, includeEditorIdent);
 
-		JDialog dlg = new JDialog(this, "Assigner textures sur texture_list (mesh2)", true);
-		dlg.setLayout(new BorderLayout(8, 8));
-		((JComponent) dlg.getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+		Map<String, PovrayIncludeLibrary.Mesh2TextureInfo> targetsByKey = new LinkedHashMap<>();
+		List<ActiveSlotRow> rows = new ArrayList<>();
 
-		JComboBox<PovrayIncludeLibrary.Mesh2TextureInfo> meshCombo = new JComboBox<>(
-				targets.toArray(new PovrayIncludeLibrary.Mesh2TextureInfo[0]));
-		JCheckBox onlyUsedCheck = new JCheckBox("Slots utilises uniquement", true);
-		JButton applyCurrentToActiveBtn = new JButton("Appliquer " + currentEditorIdent + " aux slots actifs");
-		JLabel usageHintLabel = new JLabel();
-
-		JPanel slotsPanel = new JPanel(new GridBagLayout());
-		Map<Integer, JComboBox<String>> slotCombosByIndex = new LinkedHashMap<>();
-
-		Runnable rebuildSlots = () -> {
-			slotsPanel.removeAll();
-			slotCombosByIndex.clear();
-			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
-				.getSelectedItem();
-			if (selected == null) {
-				usageHintLabel.setText("");
-				return;
-			}
-			if (!selected.hasFaceTextureIndices()) {
-				usageHintLabel
-					.setText("Aucun index de texture par face detecte dans face_indices : affichage complet.");
-			} else {
-				usageHintLabel.setText("Slots actifs reperes : " + selected.usedSlotIndices());
-			}
-
-			GridBagConstraints gbc = baseGbc();
-			int row = 0;
-			boolean filterUsed = onlyUsedCheck.isSelected() && selected.hasFaceTextureIndices();
-			for (PovrayIncludeLibrary.Mesh2TextureSlot slot : selected.slots()) {
-				List<String> choices = new ArrayList<>();
-				choices.add("<conserver>");
-				choices.addAll(declaredTextures);
-				JComboBox<String> cb = new JComboBox<>(choices.toArray(new String[0]));
-				slotCombosByIndex.put(slot.index(), cb);
-
-				if (filterUsed && !slot.isUsed()) {
+		for (PovrayIncludeLibrary.Mesh2TextureInfo info : targets) {
+			String key = meshTargetKey(info);
+			targetsByKey.put(key, info);
+			String meshLabel = info.toString();
+			boolean hasIndices = info.hasFaceTextureIndices();
+			for (PovrayIncludeLibrary.Mesh2TextureSlot slot : info.slots()) {
+				if (hasIndices && !slot.isUsed()) {
 					continue;
 				}
-				String label = slot.isUsed() ? "Slot [" + slot.index() + "] (" + slot.faceCount() + " faces) :"
-						: "Slot [" + slot.index() + "] (0 face - inutilise) :";
-				addRow(slotsPanel, gbc, row++, label, cb);
+				String rawBlock = slot.rawTextureBlock();
+				Matcher simpleRef = SIMPLE_TEXTURE_REF_PATTERN.matcher(rawBlock != null ? rawBlock : "");
+				boolean isSimple = simpleRef.matches();
+				String currentTex = isSimple ? simpleRef.group(1)
+						: (availableTextures.isEmpty() ? "" : availableTextures.get(0));
+				rows.add(new ActiveSlotRow(key, meshLabel, info, slot.index(), slot.faceCount(), currentTex, isSimple));
 			}
-			if (row == 0) {
-				addRow(slotsPanel, gbc, 0, "Info :", new JLabel("Aucun slot actif dans ce mesh2."));
+		}
+
+		if (rows.isEmpty()) {
+			JOptionPane.showMessageDialog(this, "Aucun slot actif detecte dans les blocs mesh2.",
+					"Patcher texture_list", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+
+		DefaultTableModel tableModel = new DefaultTableModel(
+				new Object[] { "Modifie", "Mesh2", "Slot actif", "Texture" }, 0) {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public boolean isCellEditable(int row, int column) {
+				return column == 3;
 			}
-			slotsPanel.revalidate();
-			slotsPanel.repaint();
 		};
 
-		applyCurrentToActiveBtn.addActionListener(e -> {
-			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
-				.getSelectedItem();
-			if (selected == null) {
+		JComboBox<String> textureCombo = new JComboBox<>(availableTextures.toArray(new String[0]));
+		textureCombo.setEditable(false);
+
+		JTable table = new JTable(tableModel);
+		table.setRowHeight(24);
+		table.getColumnModel()
+			.getColumn(0)
+			.setMaxWidth(75);
+		table.getColumnModel()
+			.getColumn(2)
+			.setMaxWidth(140);
+		table.getColumnModel()
+			.getColumn(3)
+			.setCellEditor(new DefaultCellEditor(textureCombo));
+
+		final boolean[] rebuilding = { false };
+		JLabel summaryLabel = new JLabel("0 modification");
+
+		Runnable updateSummary = () -> {
+			int modRows = 0;
+			Set<String> modMeshes = new LinkedHashSet<>();
+			for (ActiveSlotRow r : rows) {
+				if (r.isModified()) {
+					modRows++;
+					modMeshes.add(r.meshKey);
+				}
+			}
+			summaryLabel.setText(modMeshes.size() + " mesh2 modifie(s), " + modRows + " slot(s)");
+		};
+
+		Runnable rebuildTable = () -> {
+			rebuilding[0] = true;
+			try {
+				rows.sort(Comparator.comparing((ActiveSlotRow r) -> !r.isModified())
+					.thenComparing(r -> r.meshLabel, String.CASE_INSENSITIVE_ORDER)
+					.thenComparingInt(r -> r.slotIndex));
+				tableModel.setRowCount(0);
+				for (ActiveSlotRow r : rows) {
+					tableModel.addRow(new Object[] { r.isModified() ? "Oui" : "", r.meshLabel,
+							"[" + r.slotIndex + "] (" + r.faceCount + " f.)", r.currentTexture });
+				}
+				updateSummary.run();
+			} finally {
+				rebuilding[0] = false;
+			}
+		};
+
+		rebuildTable.run();
+
+		tableModel.addTableModelListener(ev -> {
+			if (rebuilding[0] || ev.getType() != TableModelEvent.UPDATE || ev.getColumn() != 3) {
 				return;
 			}
-			Set<Integer> targetIndices = selected.hasFaceTextureIndices() ? selected.usedSlotIndices()
-					: slotCombosByIndex.keySet();
-			for (Integer idx : targetIndices) {
-				JComboBox<String> cb = slotCombosByIndex.get(idx);
-				if (cb != null) {
-					cb.setSelectedItem(currentEditorIdent);
-				}
+			int rowIdx = ev.getFirstRow();
+			if (rowIdx < 0 || rowIdx >= rows.size()) {
+				return;
+			}
+			ActiveSlotRow r = rows.get(rowIdx);
+			String chosen = Objects.toString(tableModel.getValueAt(rowIdx, 3), "");
+			if (!chosen.isEmpty() && availableTextures.contains(chosen)) {
+				r.currentTexture = chosen;
+				SwingUtilities.invokeLater(rebuildTable);
 			}
 		});
 
-		meshCombo.addActionListener(e -> rebuildSlots.run());
-		onlyUsedCheck.addActionListener(e -> rebuildSlots.run());
-		rebuildSlots.run();
+		JDialog dlg = new JDialog(this, "Assigner textures aux slots actifs (mesh2)", true);
+		dlg.setLayout(new BorderLayout(8, 8));
+		((JComponent) dlg.getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-		JPanel top = new JPanel(new BorderLayout(6, 6));
-		JPanel meshRow = new JPanel(new BorderLayout(6, 0));
-		meshRow.add(new JLabel("Objet mesh2 : "), BorderLayout.WEST);
-		meshRow.add(meshCombo, BorderLayout.CENTER);
-		JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-		actionRow.add(onlyUsedCheck);
-		actionRow.add(applyCurrentToActiveBtn);
-		actionRow.add(usageHintLabel);
-		top.add(meshRow, BorderLayout.NORTH);
-		top.add(actionRow, BorderLayout.SOUTH);
-
+		JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+		top.add(new JLabel("Textures disponibles dans le source : " + availableTextures.size()));
+		top.add(summaryLabel);
 		dlg.add(top, BorderLayout.NORTH);
-		dlg.add(new JScrollPane(slotsPanel), BorderLayout.CENTER);
+		dlg.add(new JScrollPane(table), BorderLayout.CENTER);
 
 		JCheckBox backupCheck = new JCheckBox("Creer un fichier .bak (si .inc externe)", true);
 		JButton applyBtn = new JButton("Appliquer");
@@ -1598,41 +1950,68 @@ public final class PovTextureEditorDialog extends JDialog {
 		cancelBtn.addActionListener(e -> dlg.dispose());
 
 		applyBtn.addActionListener(e -> {
-			PovrayIncludeLibrary.Mesh2TextureInfo selected = (PovrayIncludeLibrary.Mesh2TextureInfo) meshCombo
-				.getSelectedItem();
-			if (selected == null) {
-				return;
+			if (table.isEditing()) {
+				table.getCellEditor()
+					.stopCellEditing();
 			}
-			Map<Integer, String> mapping = new LinkedHashMap<>();
-			for (Map.Entry<Integer, JComboBox<String>> entry : slotCombosByIndex.entrySet()) {
-				String chosen = (String) entry.getValue()
-					.getSelectedItem();
-				if (chosen != null && !"<conserver>".equals(chosen)) {
-					mapping.put(entry.getKey(), chosen);
+			Map<String, Map<Integer, String>> stagedMappingsByKey = new LinkedHashMap<>();
+			for (ActiveSlotRow r : rows) {
+				if (r.isModified() && targetsByKey.containsKey(r.meshKey)) {
+					stagedMappingsByKey.computeIfAbsent(r.meshKey, k -> new LinkedHashMap<>())
+						.put(r.slotIndex, r.currentTexture);
 				}
 			}
-			if (mapping.isEmpty()) {
+			if (stagedMappingsByKey.isEmpty()) {
 				dlg.dispose();
 				return;
 			}
 
 			try {
-				if (selected.sourceFile() == null && view != null && view.getBuffer() != null && view.getBuffer()
-					.isEditable()) {
-					JEditBuffer buf = view.getBuffer();
-					String updated = PovrayIncludeLibrary.applyTextureListPatchToSource(bufferText, selected, mapping,
-							false);
-					buf.beginCompoundEdit();
-					try {
-						buf.remove(0, buf.getLength());
-						buf.insert(0, updated);
-					} finally {
-						buf.endCompoundEdit();
+				List<PovrayIncludeLibrary.Mesh2TextureInfo> bufferTargets = new ArrayList<>();
+				Map<Path, List<PovrayIncludeLibrary.Mesh2TextureInfo>> fileTargets = new LinkedHashMap<>();
+
+				for (String key : stagedMappingsByKey.keySet()) {
+					PovrayIncludeLibrary.Mesh2TextureInfo info = targetsByKey.get(key);
+					if (info.sourceFile() == null) {
+						bufferTargets.add(info);
+					} else {
+						Path norm = info.sourceFile()
+							.toAbsolutePath()
+							.normalize();
+						fileTargets.computeIfAbsent(norm, k -> new ArrayList<>())
+							.add(info);
 					}
-				} else if (selected.sourceFile() != null) {
-					String incSource = Files.readString(selected.sourceFile(), StandardCharsets.UTF_8);
-					PovrayIncludeLibrary.applyTextureListPatchToSource(incSource, selected, mapping,
-							backupCheck.isSelected());
+				}
+
+				if (!bufferTargets.isEmpty() && view != null && view.getBuffer() != null && view.getBuffer()
+					.isEditable()) {
+					sortTargetsDescending(bufferTargets);
+					String updated = applyPatchesDescending(bufferText, bufferTargets, stagedMappingsByKey);
+					if (!updated.equals(bufferText)) {
+						JEditBuffer buf = view.getBuffer();
+						buf.beginCompoundEdit();
+						try {
+							buf.remove(0, buf.getLength());
+							buf.insert(0, updated);
+						} finally {
+							buf.endCompoundEdit();
+						}
+					}
+				}
+
+				for (Map.Entry<Path, List<PovrayIncludeLibrary.Mesh2TextureInfo>> fileEntry : fileTargets.entrySet()) {
+					Path incPath = fileEntry.getKey();
+					List<PovrayIncludeLibrary.Mesh2TextureInfo> infos = fileEntry.getValue();
+					sortTargetsDescending(infos);
+					String incSource = Files.readString(incPath, StandardCharsets.UTF_8);
+					String updatedInc = applyPatchesDescending(incSource, infos, stagedMappingsByKey);
+					if (!updatedInc.equals(incSource)) {
+						if (backupCheck.isSelected()) {
+							Path bakPath = incPath.resolveSibling(incPath.getFileName() + ".bak");
+							Files.copy(incPath, bakPath, StandardCopyOption.REPLACE_EXISTING);
+						}
+						Files.writeString(incPath, updatedInc, StandardCharsets.UTF_8);
+					}
 				}
 				dlg.dispose();
 			} catch (Exception ex) {
@@ -1647,8 +2026,7 @@ public final class PovTextureEditorDialog extends JDialog {
 		bottom.add(cancelBtn);
 		dlg.add(bottom, BorderLayout.SOUTH);
 
-		dlg.pack();
-		dlg.setSize(Math.max(660, dlg.getWidth()), Math.min(540, Math.max(300, dlg.getHeight())));
+		dlg.setSize(820, 520);
 		dlg.setLocationRelativeTo(this);
 		dlg.setVisible(true);
 	}
