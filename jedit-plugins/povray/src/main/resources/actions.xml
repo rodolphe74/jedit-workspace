@@ -20,6 +20,16 @@
 			org.rodoco.jedit.plugins.povray.PovrayActions.openTextureEditor(view);
 		</CODE>
 	</ACTION>
+	<ACTION NAME="povray.assign-mesh2-textures">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.texture.PovMesh2TextureAssignDialog.showDialog(view);
+		</CODE>
+	</ACTION>
+	<ACTION NAME="povray.revolution-profile-editor">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.revolution.PovRevolutionProfileDialog.showDialog(view);
+		</CODE>
+	</ACTION>
 	<ACTION NAME="povray-render">
 		<CODE>
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);
