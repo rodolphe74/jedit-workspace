@@ -3,7 +3,7 @@ plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.name=POV-Ray
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.author=Rodolphe
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.version=0.1.0
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.description=Lance un rendu POV-Ray sur le fichier courant.
-plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render povray-complete povray-format povray-import-obj povray-texture-editor povray.assign-mesh2-textures povray.revolution-profile-editor
+plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.menu=povray-render povray-complete povray-format povray-import-obj povray-texture-editor povray.assign-mesh2-textures povray.revolution-profile-editor povray.ifs-alphabet
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray
 
 povray-render.label=Rendu POV-Ray
@@ -13,6 +13,7 @@ povray-import-obj.label=Importer un objet OBJ...
 povray-texture-editor.label=Editeur de texture POV-Ray...
 povray.assign-mesh2-textures.label=Assigner textures (mesh2)...
 povray.revolution-profile-editor.label=Profil de revolution (lathe / sor)...
+povray.ifs-alphabet.label=Generateur Botanique 3D ...
 
 # options
 plugin.org.rodoco.jedit.plugins.povray.PovrayPlugin.option-pane=povray

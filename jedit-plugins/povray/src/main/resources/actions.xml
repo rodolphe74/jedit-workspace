@@ -35,4 +35,9 @@
 			org.rodoco.jedit.plugins.povray.PovrayActions.renderCurrentBuffer(view);
 		</CODE>
 	</ACTION>
+	<ACTION NAME="povray.ifs-alphabet">
+		<CODE>
+			org.rodoco.jedit.plugins.povray.ifs.PovIfsAlphabetDialog.showDialog(view);
+		</CODE>
+	</ACTION>
 </ACTIONS>
