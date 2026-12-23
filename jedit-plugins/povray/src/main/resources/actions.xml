@@ -37,7 +37,7 @@
 	</ACTION>
 	<ACTION NAME="povray.ifs-alphabet">
 		<CODE>
-			org.rodoco.jedit.plugins.povray.ifs.PovIfsAlphabetDialog.showDialog(view);
+			org.rodoco.jedit.plugins.povray.lsystem.PovLSysAlphabetDialog.showDialog(view);
 		</CODE>
 	</ACTION>
 </ACTIONS>

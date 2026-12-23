@@ -1,4 +1,4 @@
-package org.rodoco.jedit.plugins.povray.ifs;
+package org.rodoco.jedit.plugins.povray.lsystem;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -44,7 +44,7 @@ import org.gjt.sp.jedit.buffer.JEditBuffer;
  * pour le corps et un maillage de limbes/folioles courbes (mesh2) pour le
  * feuillage.
  */
-public final class PovIfsAlphabetDialog extends JDialog {
+public final class PovLSysAlphabetDialog extends JDialog {
 
 	private static final long serialVersionUID = 89123409812345001L;
 
@@ -113,9 +113,11 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			double s = Math.sin(rad);
 			Vec3 k = axis.normalize();
 			Vec3 term1 = this.scale(c);
-			Vec3 term2 = k.cross(this).scale(s);
+			Vec3 term2 = k.cross(this)
+				.scale(s);
 			Vec3 term3 = k.scale(k.dot(this) * (1.0 - c));
-			return term1.add(term2).add(term3);
+			return term1.add(term2)
+				.add(term3);
 		}
 	}
 
@@ -148,13 +150,17 @@ public final class PovIfsAlphabetDialog extends JDialog {
 
 		void orthonormalize() {
 			h = h.normalize();
-			u = u.sub(h.scale(u.dot(h))).normalize();
+			u = u.sub(h.scale(u.dot(h)))
+				.normalize();
 			if (u.length() < 1e-6) {
 				Vec3 ref = (Math.abs(h.y) < 0.9) ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
-				u = ref.sub(h.scale(ref.dot(h))).normalize();
+				u = ref.sub(h.scale(ref.dot(h)))
+					.normalize();
 			}
-			l = u.cross(h).normalize();
-			u = h.cross(l).normalize();
+			l = u.cross(h)
+				.normalize();
+			u = h.cross(l)
+				.normalize();
 		}
 
 		void yaw(double deg) {
@@ -181,7 +187,8 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			Vec3 newL = worldUp.cross(h);
 			if (newL.length() > 1e-5) {
 				l = newL.normalize();
-				u = h.cross(l).normalize();
+				u = h.cross(l)
+					.normalize();
 			}
 		}
 
@@ -284,11 +291,11 @@ public final class PovIfsAlphabetDialog extends JDialog {
 	public static void showDialog(View view) {
 		Window win = (view != null) ? SwingUtilities.getWindowAncestor(view) : null;
 		java.awt.Frame owner = (win instanceof java.awt.Frame) ? (java.awt.Frame) win : null;
-		PovIfsAlphabetDialog dlg = new PovIfsAlphabetDialog(owner, view);
+		PovLSysAlphabetDialog dlg = new PovLSysAlphabetDialog(owner, view);
 		dlg.setVisible(true);
 	}
 
-	private PovIfsAlphabetDialog(java.awt.Frame owner, View view) {
+	private PovLSysAlphabetDialog(java.awt.Frame owner, View view) {
 		super(owner, "Generateur Botanique 3D", true);
 		this.view = view;
 
@@ -379,6 +386,12 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			generatePreview();
 		});
 
+		JButton hilbertBtn = new JButton("5. Hilbert 3D");
+		hilbertBtn.addActionListener(e -> {
+			loadHilbertPreset();
+			generatePreview();
+		});
+
 		JButton evalBtn = new JButton("Calculer maillage");
 		evalBtn.addActionListener(e -> generatePreview());
 
@@ -386,6 +399,7 @@ public final class PovIfsAlphabetDialog extends JDialog {
 		presetBar.add(treeBtn);
 		presetBar.add(coniferBtn);
 		presetBar.add(coralBtn);
+		presetBar.add(hilbertBtn);
 		presetBar.add(evalBtn);
 
 		rulesArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -394,7 +408,7 @@ public final class PovIfsAlphabetDialog extends JDialog {
 
 		JPanel left = new JPanel(new BorderLayout(4, 4));
 		left.setBorder(BorderFactory.createTitledBorder(
-				"Grammaire L-System PlantGL : F(avancer) +(yaw) -(yaw) &(pitch) ^(pitch) /(roll) \\(roll) $(horiz) !(echelle) ~(feuille) [ ]"));
+				"Grammaire L-System PlantGL : F(avancer) +(yaw) -(yaw) &(pitch) ^(pitch) /(roll) \\(roll) |(180) $(horiz) !(echelle) ~(feuille) [ ]"));
 		left.add(presetBar, BorderLayout.NORTH);
 		left.add(new JScrollPane(rulesArea), BorderLayout.CENTER);
 		left.add(statusLabel, BorderLayout.SOUTH);
@@ -502,12 +516,12 @@ public final class PovIfsAlphabetDialog extends JDialog {
 		leafLengthSpinner.setValue(0.38);
 		leafWidthSpinner.setValue(0.10);
 
-		bodyTextureField.setText(
-				"pigment { granite color_map { [0 rgb <0.22,0.13,0.07>] [1 rgb <0.34,0.21,0.12>] } scale 0.25 } "
-						+ "normal { bumps 0.4 scale 0.05 } finish { ambient 0.10 diffuse 0.70 }");
-		leafTextureField.setText(
-				"pigment { bozo color_map { [0 rgb <0.06,0.24,0.10>] [1 rgb <0.13,0.36,0.15>] } scale 0.22 } "
-						+ "finish { ambient 0.12 diffuse 0.74 }");
+		bodyTextureField
+			.setText("pigment { granite color_map { [0 rgb <0.22,0.13,0.07>] [1 rgb <0.34,0.21,0.12>] } scale 0.25 } "
+					+ "normal { bumps 0.4 scale 0.05 } finish { ambient 0.10 diffuse 0.70 }");
+		leafTextureField
+			.setText("pigment { bozo color_map { [0 rgb <0.06,0.24,0.10>] [1 rgb <0.13,0.36,0.15>] } scale 0.22 } "
+					+ "finish { ambient 0.12 diffuse 0.74 }");
 
 		rulesArea.setText("# Conifere : fleche fine + verticilles etages et branches denses en aiguilles\n"
 				+ "K = F(0.95)[&(62)$(0.72)V]/(137.5)[&(58)$(0.68)V]/(137.5)[&(54)$(0.64)V]!(0.92)K\n"
@@ -543,9 +557,37 @@ public final class PovIfsAlphabetDialog extends JDialog {
 				+ "C = F(0.85)[+(28)&(22)!(0.78)C][-(26)^(24)!(0.78)C]/(110)[&(30)!(0.75)C]\n");
 	}
 
+	private void loadHilbertPreset() {
+		objectNameField.setText("Hilbert_3D");
+		incFileNameField.setText("hilbert_3d.inc");
+		axiomField.setText("A");
+		depthSpinner.setValue(3);
+		outputModeCombo.setSelectedItem(OutputGeometryMode.UNION_SEGMENTS);
+
+		stepLengthSpinner.setValue(1.0);
+		baseRadiusSpinner.setValue(0.11);
+		radiusDecaySpinner.setValue(1.0);
+		radialSidesSpinner.setValue(6);
+		tropismYSpinner.setValue(0.0);
+		elasticitySpinner.setValue(0.0);
+		jitterDegSpinner.setValue(0.0);
+
+		leavesEnabledCheck.setSelected(false);
+		leafLengthSpinner.setValue(0.1);
+		leafWidthSpinner.setValue(0.05);
+
+		bodyTextureField.setText(
+				"pigment { color rgb <0.22, 0.58, 0.86> } finish { ambient 0.20 diffuse 0.78 specular 0.25 roughness 0.05 }");
+
+		rulesArea.setText("# Hilbert 3D (grammaire CB)\n" + "A = B-F+CFC+F-D&F^D-F+&&CFC+F+B//\n"
+				+ "B = A&F^CFB^F^D^^-F-D^|F^B|FC^F^A//\n" + "C = |D^|F^B-F+C^F^A&&FA&F^C+F+B^F^D//\n"
+				+ "D = |CFB-F+B|FA&F^A&&FB-F+B|FC//\n");
+	}
+
 	private Map<Character, String> parseProductions() {
 		Map<Character, String> rules = new HashMap<>();
-		String[] lines = rulesArea.getText().split("\\R");
+		String[] lines = rulesArea.getText()
+			.split("\\R");
 		for (String raw : lines) {
 			String line = raw.trim();
 			if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) {
@@ -555,11 +597,13 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			if (eq < 1) {
 				throw new IllegalArgumentException("Regle invalide (attendu Symbole = Chaine) : " + line);
 			}
-			String lhs = line.substring(0, eq).trim();
+			String lhs = line.substring(0, eq)
+				.trim();
 			if (lhs.length() != 1) {
 				throw new IllegalArgumentException("Le membre gauche doit etre un caractere unique : " + lhs);
 			}
-			String rhs = line.substring(eq + 1).trim();
+			String rhs = line.substring(eq + 1)
+				.trim();
 			rules.put(lhs.charAt(0), rhs);
 		}
 		return rules;
@@ -632,7 +676,8 @@ public final class PovIfsAlphabetDialog extends JDialog {
 		if (pos < word.length() && word.charAt(pos) == '(') {
 			int close = word.indexOf(')', pos + 1);
 			if (close > pos) {
-				String numStr = word.substring(pos + 1, close).trim();
+				String numStr = word.substring(pos + 1, close)
+					.trim();
 				if (!numStr.isEmpty()) {
 					val = Double.parseDouble(numStr);
 				}
@@ -653,6 +698,12 @@ public final class PovIfsAlphabetDialog extends JDialog {
 		boolean leavesEnabled = leavesEnabledCheck.isSelected();
 		double baseLeafLen = ((Number) leafLengthSpinner.getValue()).doubleValue();
 		double baseLeafWid = ((Number) leafWidthSpinner.getValue()).doubleValue();
+
+		boolean isHilbertGrid = "Hilbert_3D".equals(objectNameField.getText()
+			.trim()) && Math.abs(jitterDeg) < 1e-9 && Math.abs(tropY) < 1e-9;
+		double defaultYaw = isHilbertGrid ? 90.0 : 25.0;
+		double defaultPitch = isHilbertGrid ? 90.0 : 20.0;
+		double defaultRoll = isHilbertGrid ? 90.0 : 30.0;
 
 		Random rng = new Random(seed);
 		Vec3 tropismVec = new Vec3(0.0, tropY, 0.0);
@@ -704,8 +755,12 @@ public final class PovIfsAlphabetDialog extends JDialog {
 				}
 
 				turtle.pos = turtle.pos.add(turtle.h.scale(step));
-				turtle.applyTropism(tropismVec, elasticity * (1.0 + 0.15 * turtle.order));
-				turtle.radius = Math.max(0.0018, turtle.radius * radiusDecay);
+				if (Math.abs(tropY) > 1e-9 && Math.abs(elasticity) > 1e-9) {
+					turtle.applyTropism(tropismVec, elasticity * (1.0 + 0.15 * turtle.order));
+				}
+				if (Math.abs(radiusDecay - 1.0) > 1e-9) {
+					turtle.radius = Math.max(0.0018, turtle.radius * radiusDecay);
+				}
 
 				currentAxis.nodes.add(new AxisNode(turtle.pos, turtle.h, turtle.l, turtle.u, turtle.radius));
 				break;
@@ -721,27 +776,31 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			}
 
 			case '+':
-				turtle.yaw((Double.isNaN(p) ? 25.0 : p) + nextJitter(rng, jitterDeg));
+				turtle.yaw((Double.isNaN(p) ? defaultYaw : p) + nextJitter(rng, jitterDeg));
 				break;
 
 			case '-':
-				turtle.yaw(-(Double.isNaN(p) ? 25.0 : p) + nextJitter(rng, jitterDeg));
+				turtle.yaw(-(Double.isNaN(p) ? defaultYaw : p) + nextJitter(rng, jitterDeg));
+				break;
+
+			case '|':
+				turtle.yaw(180.0);
 				break;
 
 			case '&':
-				turtle.pitch((Double.isNaN(p) ? 20.0 : p) + nextJitter(rng, jitterDeg));
+				turtle.pitch((Double.isNaN(p) ? defaultPitch : p) + nextJitter(rng, jitterDeg));
 				break;
 
 			case '^':
-				turtle.pitch(-(Double.isNaN(p) ? 20.0 : p) + nextJitter(rng, jitterDeg));
+				turtle.pitch(-(Double.isNaN(p) ? defaultPitch : p) + nextJitter(rng, jitterDeg));
 				break;
 
 			case '/':
-				turtle.roll((Double.isNaN(p) ? 30.0 : p) + nextJitter(rng, jitterDeg * 0.5));
+				turtle.roll((Double.isNaN(p) ? defaultRoll : p) + nextJitter(rng, jitterDeg * 0.5));
 				break;
 
 			case '\\':
-				turtle.roll(-(Double.isNaN(p) ? 30.0 : p) + nextJitter(rng, jitterDeg * 0.5));
+				turtle.roll(-(Double.isNaN(p) ? defaultRoll : p) + nextJitter(rng, jitterDeg * 0.5));
 				break;
 
 			case '$':
@@ -807,7 +866,9 @@ public final class PovIfsAlphabetDialog extends JDialog {
 					double theta = (2.0 * Math.PI * s) / radialSides;
 					double cosT = Math.cos(theta);
 					double sinT = Math.sin(theta);
-					Vec3 radialDir = node.l.scale(cosT).add(node.u.scale(sinT)).normalize();
+					Vec3 radialDir = node.l.scale(cosT)
+						.add(node.u.scale(sinT))
+						.normalize();
 					Vec3 vPos = node.pos.add(radialDir.scale(r));
 					vertices.add(vPos);
 					normals.add(radialDir);
@@ -841,7 +902,9 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			}
 		}
 
-		sb.append("#declare ").append(declareName).append(" = mesh2 {\n");
+		sb.append("#declare ")
+			.append(declareName)
+			.append(" = mesh2 {\n");
 		appendMesh2Body(sb, vertices, normals, faces, textureBlock);
 		sb.append("}\n\n");
 	}
@@ -858,25 +921,31 @@ public final class PovIfsAlphabetDialog extends JDialog {
 
 		for (LeafBlade lf : leaves) {
 			int base = vertices.size();
-			Vec3 hMid = lf.h.rotateAround(lf.l, -lf.archAngleDeg * 0.35).normalize();
-			Vec3 hTip = lf.h.rotateAround(lf.l, -lf.archAngleDeg).normalize();
-			Vec3 uMid = hMid.cross(lf.l).normalize();
-			Vec3 uTip = hTip.cross(lf.l).normalize();
+			Vec3 hMid = lf.h.rotateAround(lf.l, -lf.archAngleDeg * 0.35)
+				.normalize();
+			Vec3 hTip = lf.h.rotateAround(lf.l, -lf.archAngleDeg)
+				.normalize();
+			Vec3 uMid = hMid.cross(lf.l)
+				.normalize();
+			Vec3 uTip = hTip.cross(lf.l)
+				.normalize();
 
 			double lift = Math.sin(Math.toRadians(lf.foldAngleDeg)) * (lf.width * 0.5);
 			double halfW = Math.cos(Math.toRadians(lf.foldAngleDeg)) * (lf.width * 0.5);
 
-			// 0: petiole, 1: milieu nervure, 2: bord gauche milieu, 3: bord droit milieu,
-			// 4: apex, 5: bord gauche distal
 			Vec3 p0 = lf.origin;
 			Vec3 p1 = p0.add(hMid.scale(lf.length * 0.48));
-			Vec3 p2 = p1.add(lf.l.scale(halfW)).add(uMid.scale(lift));
-			Vec3 p3 = p1.add(lf.l.scale(-halfW)).add(uMid.scale(lift));
+			Vec3 p2 = p1.add(lf.l.scale(halfW))
+				.add(uMid.scale(lift));
+			Vec3 p3 = p1.add(lf.l.scale(-halfW))
+				.add(uMid.scale(lift));
 			Vec3 p4 = p1.add(hTip.scale(lf.length * 0.52));
 
 			Vec3 nBase = uMid;
-			Vec3 nLeft = uMid.add(lf.l.scale(-0.25)).normalize();
-			Vec3 nRight = uMid.add(lf.l.scale(0.25)).normalize();
+			Vec3 nLeft = uMid.add(lf.l.scale(-0.25))
+				.normalize();
+			Vec3 nRight = uMid.add(lf.l.scale(0.25))
+				.normalize();
 			Vec3 nTip = uTip;
 
 			vertices.add(p0);
@@ -896,38 +965,62 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			faces.add(new int[] { base + 1, base + 4, base + 3 });
 		}
 
-		sb.append("#declare ").append(declareName).append(" = mesh2 {\n");
+		sb.append("#declare ")
+			.append(declareName)
+			.append(" = mesh2 {\n");
 		appendMesh2Body(sb, vertices, normals, faces, textureBlock);
 		sb.append("}\n\n");
 	}
 
 	private static void appendMesh2Body(StringBuilder sb, List<Vec3> vertices, List<Vec3> normals, List<int[]> faces,
 			String textureBlock) {
-		sb.append("    vertex_vectors {\n        ").append(vertices.size());
+		sb.append("    vertex_vectors {\n        ")
+			.append(vertices.size());
 		for (Vec3 v : vertices) {
-			sb.append(",\n        <").append(fmt(v.x)).append(", ").append(fmt(v.y)).append(", ").append(fmt(v.z))
-					.append(">");
+			sb.append(",\n        <")
+				.append(fmt(v.x))
+				.append(", ")
+				.append(fmt(v.y))
+				.append(", ")
+				.append(fmt(v.z))
+				.append(">");
 		}
 		sb.append("\n    }\n");
 
-		sb.append("    normal_vectors {\n        ").append(normals.size());
+		sb.append("    normal_vectors {\n        ")
+			.append(normals.size());
 		for (Vec3 n : normals) {
-			sb.append(",\n        <").append(fmt(n.x)).append(", ").append(fmt(n.y)).append(", ").append(fmt(n.z))
-					.append(">");
+			sb.append(",\n        <")
+				.append(fmt(n.x))
+				.append(", ")
+				.append(fmt(n.y))
+				.append(", ")
+				.append(fmt(n.z))
+				.append(">");
 		}
 		sb.append("\n    }\n");
 
-		sb.append("    face_indices {\n        ").append(faces.size());
+		sb.append("    face_indices {\n        ")
+			.append(faces.size());
 		for (int[] f : faces) {
-			sb.append(",\n        <").append(f[0]).append(", ").append(f[1]).append(", ").append(f[2]).append(">");
+			sb.append(",\n        <")
+				.append(f[0])
+				.append(", ")
+				.append(f[1])
+				.append(", ")
+				.append(f[2])
+				.append(">");
 		}
 		sb.append("\n    }\n");
-		sb.append("    ").append(textureBlock).append("\n");
+		sb.append("    ")
+			.append(textureBlock)
+			.append("\n");
 	}
 
 	private String buildPovIncludeContent() {
 		Map<Character, String> rules = parseProductions();
-		String axiom = axiomField.getText().trim();
+		String axiom = axiomField.getText()
+			.trim();
 		int iterations = ((Number) depthSpinner.getValue()).intValue();
 		OutputGeometryMode mode = (OutputGeometryMode) outputModeCombo.getSelectedItem();
 		int radialSides = ((Number) radialSidesSpinner.getValue()).intValue();
@@ -952,46 +1045,93 @@ public final class PovIfsAlphabetDialog extends JDialog {
 
 		StringBuilder sb = new StringBuilder(segmentCount * 240 + leaves.size() * 220 + 1024);
 		sb.append("// Genere par le plugin jEdit POV-Ray (Moteur botanique PlantGL / L-Py)\n");
-		sb.append("// Axiome: ").append(axiom).append(" | Iterations: ").append(iterations).append(" | Axes: ")
-				.append(axes.size()).append(" | Troncons: ").append(segmentCount).append(" | Folioles: ")
-				.append(leaves.size()).append("\n\n");
+		sb.append("// Axiome: ")
+			.append(axiom)
+			.append(" | Iterations: ")
+			.append(iterations)
+			.append(" | Axes: ")
+			.append(axes.size())
+			.append(" | Troncons: ")
+			.append(segmentCount)
+			.append(" | Folioles: ")
+			.append(leaves.size())
+			.append("\n\n");
 
 		String bodyName = objName + "_Corps";
 		String leavesName = objName + "_Feuilles";
 
 		if (mode == OutputGeometryMode.BLOB_BODY_MESH_LEAVES) {
-			sb.append("#declare ").append(bodyName).append(" = blob {\n");
+			sb.append("#declare ")
+				.append(bodyName)
+				.append(" = blob {\n");
 			sb.append("    threshold 0.62\n");
 			for (BranchAxis ax : axes) {
 				for (int i = 0; i < ax.nodes.size() - 1; i++) {
 					AxisNode n0 = ax.nodes.get(i);
 					AxisNode n1 = ax.nodes.get(i + 1);
-					sb.append("    cylinder { <").append(fmt(n0.pos.x)).append(", ").append(fmt(n0.pos.y)).append(", ")
-							.append(fmt(n0.pos.z)).append(">, <").append(fmt(n1.pos.x)).append(", ")
-							.append(fmt(n1.pos.y)).append(", ").append(fmt(n1.pos.z)).append(">, ")
-							.append(fmt(Math.max(n0.radius, n1.radius) * 1.45)).append(", 1.0 }\n");
+					sb.append("    cylinder { <")
+						.append(fmt(n0.pos.x))
+						.append(", ")
+						.append(fmt(n0.pos.y))
+						.append(", ")
+						.append(fmt(n0.pos.z))
+						.append(">, <")
+						.append(fmt(n1.pos.x))
+						.append(", ")
+						.append(fmt(n1.pos.y))
+						.append(", ")
+						.append(fmt(n1.pos.z))
+						.append(">, ")
+						.append(fmt(Math.max(n0.radius, n1.radius) * 1.45))
+						.append(", 1.0 }\n");
 				}
 			}
 			if (segmentCount <= 3500) {
 				sb.append("    sturm\n");
 			}
-			sb.append("    ").append(bodyTex).append("\n");
+			sb.append("    ")
+				.append(bodyTex)
+				.append("\n");
 			sb.append("}\n\n");
 		} else if (mode == OutputGeometryMode.UNION_SEGMENTS) {
-			sb.append("#declare ").append(bodyName).append(" = union {\n");
+			sb.append("#declare ")
+				.append(bodyName)
+				.append(" = union {\n");
 			for (BranchAxis ax : axes) {
 				for (int i = 0; i < ax.nodes.size() - 1; i++) {
 					AxisNode n0 = ax.nodes.get(i);
 					AxisNode n1 = ax.nodes.get(i + 1);
-					sb.append("    cone { <").append(fmt(n0.pos.x)).append(", ").append(fmt(n0.pos.y)).append(", ")
-							.append(fmt(n0.pos.z)).append(">, ").append(fmt(n0.radius)).append(", <")
-							.append(fmt(n1.pos.x)).append(", ").append(fmt(n1.pos.y)).append(", ").append(fmt(n1.pos.z))
-							.append(">, ").append(fmt(n1.radius)).append(" }\n");
-					sb.append("    sphere { <").append(fmt(n1.pos.x)).append(", ").append(fmt(n1.pos.y)).append(", ")
-							.append(fmt(n1.pos.z)).append(">, ").append(fmt(n1.radius)).append(" }\n");
+					sb.append("    cone { <")
+						.append(fmt(n0.pos.x))
+						.append(", ")
+						.append(fmt(n0.pos.y))
+						.append(", ")
+						.append(fmt(n0.pos.z))
+						.append(">, ")
+						.append(fmt(n0.radius))
+						.append(", <")
+						.append(fmt(n1.pos.x))
+						.append(", ")
+						.append(fmt(n1.pos.y))
+						.append(", ")
+						.append(fmt(n1.pos.z))
+						.append(">, ")
+						.append(fmt(n1.radius))
+						.append(" }\n");
+					sb.append("    sphere { <")
+						.append(fmt(n1.pos.x))
+						.append(", ")
+						.append(fmt(n1.pos.y))
+						.append(", ")
+						.append(fmt(n1.pos.z))
+						.append(">, ")
+						.append(fmt(n1.radius))
+						.append(" }\n");
 				}
 			}
-			sb.append("    ").append(bodyTex).append("\n");
+			sb.append("    ")
+				.append(bodyTex)
+				.append("\n");
 			sb.append("}\n\n");
 		} else {
 			appendSmoothSweepMesh2(sb, bodyName, axes, radialSides, bodyTex);
@@ -999,12 +1139,22 @@ public final class PovIfsAlphabetDialog extends JDialog {
 
 		if (!leaves.isEmpty()) {
 			appendLeavesMesh2(sb, leavesName, leaves, leafTex);
-			sb.append("#declare ").append(objName).append(" = union {\n");
-			sb.append("    object { ").append(bodyName).append(" }\n");
-			sb.append("    object { ").append(leavesName).append(" }\n");
+			sb.append("#declare ")
+				.append(objName)
+				.append(" = union {\n");
+			sb.append("    object { ")
+				.append(bodyName)
+				.append(" }\n");
+			sb.append("    object { ")
+				.append(leavesName)
+				.append(" }\n");
 			sb.append("}\n");
 		} else {
-			sb.append("#declare ").append(objName).append(" = object { ").append(bodyName).append(" }\n");
+			sb.append("#declare ")
+				.append(objName)
+				.append(" = object { ")
+				.append(bodyName)
+				.append(" }\n");
 		}
 
 		statusLabel.setText(
@@ -1045,14 +1195,16 @@ public final class PovIfsAlphabetDialog extends JDialog {
 			return;
 		}
 
-		String incName = incFileNameField.getText().trim();
+		String incName = incFileNameField.getText()
+			.trim();
 		if (incName.isEmpty()) {
 			incName = "plant_nature.inc";
 		}
 		if (!incName.endsWith(".inc")) {
 			incName += ".inc";
 		}
-		Path fileNameOnly = Path.of(incName).getFileName();
+		Path fileNameOnly = Path.of(incName)
+			.getFileName();
 		if (fileNameOnly != null) {
 			incName = fileNameOnly.toString();
 		}
@@ -1084,7 +1236,8 @@ public final class PovIfsAlphabetDialog extends JDialog {
 		String objName = sanitizeIdent(objectNameField.getText());
 		String snippet = "#include \"" + incName + "\"\n" + "object { " + objName + " }\n";
 
-		int caret = (view.getTextArea() != null) ? view.getTextArea().getCaretPosition() : buf.getLength();
+		int caret = (view.getTextArea() != null) ? view.getTextArea()
+			.getCaretPosition() : buf.getLength();
 		buf.beginCompoundEdit();
 		try {
 			buf.insert(caret, snippet);
@@ -1100,7 +1253,10 @@ public final class PovIfsAlphabetDialog extends JDialog {
 	}
 
 	private static String sanitizeIdent(String raw) {
-		String s = (raw == null) ? "" : raw.trim().replaceAll("[^A-Za-z0-9_]", "_").replaceAll("_+", "_");
+		String s = (raw == null) ? ""
+				: raw.trim()
+					.replaceAll("[^A-Za-z0-9_]", "_")
+					.replaceAll("_+", "_");
 		if (s.isBlank()) {
 			return "Plant_Nature";
 		}
